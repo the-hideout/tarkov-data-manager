@@ -845,7 +845,7 @@ class UpdateQuestsJob extends DataJob {
                 continue;
             }
             if (item._tpl === rewardData.item) {
-                rewardData.count++;
+                rewardData.count += item.upd?.StackObjectsCount ?? 1;
                 continue;
             }
             const containedItem = {
