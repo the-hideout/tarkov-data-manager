@@ -2135,15 +2135,6 @@
                 "6661a2ae387c59056c822add": "Übergib die im Raid gefundenen OLOLO Multivitaminpräparate",
                 "6661a2bf4846fd2b6ba30f90": "Übergib die im Raid gefundenen Kochsalzlösungen"
             }
-        },
-        "finishRewardsAdded": {
-            "items": [
-                {
-                    "item": "66507eabf5ddb0818b085b68",
-                    "item_name": "2A2-(b-TG) stimulant injector",
-                    "count": 6
-                }
-            ]
         }
     },
     "_59674cd986f7744ab26e32f2": {
@@ -3964,5 +3955,14 @@
                 }
             ]
         }
+    },
+    "6a763df2161e4b45b1015663": {
+        "name": "A Familiar Face...",
+        "taskRequirementsRemoved": [
+            {
+                "id": "6895bbb0e7dac53c7c08797b",
+                "name": "Hidden story prerequisite"
+            }
+        ]
     }
 }
