@@ -164,7 +164,12 @@ class UpdateCraftsJob extends DataJob {
                             continue;
                         }
                         if (ingredient.types.includes('quest')) {
-                            this.logger.warn(`${id}: Ingredient ${ingredient.name} ${ingredient.id} is a quest item`);
+                            craftData.requiredQuestItems.push({
+                                name: ingredient.name,
+                                item: req.templateId,
+                                count: req.count,
+                                consumed: true,
+                            });
                             continue;
                         }
                         const reqData = {
