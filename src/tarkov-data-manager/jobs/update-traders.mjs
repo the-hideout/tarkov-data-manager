@@ -15,13 +15,21 @@ class UpdateTradersJob extends DataJob {
 
     async run() {
         this.logger.log('Loading TarkovData traders.json and services status...');
-        [this.tdTraders, this.services] = await Promise.all([
+        [this.tdTraders, this.services, this.season] = await Promise.all([
             Promise.resolve({}),
             tarkovData.status().then(status => status.services).catch(error => {
                 this.logger.error(`Error getting EFT services status: ${error.message}`);
                 return [];
-            })
+            }),
+            tarkovData.season().then(season => season.season).catch(error => {
+                this.logger.error(`Error getting EFT season: ${error.message}`);
+                return {
+                    startTs: 0,
+                    endTs: 0,
+                };
+            }),
         ]);
+        const seasonEnded = new Date(this.season.endTs * 1000) < new Date();
         const tradingService = this.services.find(s => s.name === 'Trading');
         const gameUpdating = tradingService?.status === 1;
         this.kvData = {};
@@ -140,7 +148,9 @@ class UpdateTradersJob extends DataJob {
                     traderData.tarkovDataId = this.tdTraders[traderData.name.toLowerCase()].id;
                 }
                 this.kvData[gameMode.name].Trader.push(traderData);
-                if (date < new Date() && new Date() - date > staleTraderInterval) {
+                const traderStale = new Date() - date > staleTraderInterval;
+                const ignoreStale = gameMode.name === 'pvp-season' && seasonEnded;
+                if (traderStale && !ignoreStale) {
                     staleTraderCount++;
                 }
             }
