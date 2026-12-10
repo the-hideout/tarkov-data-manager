@@ -13,6 +13,7 @@ import { createAndUploadFromSource } from '../modules/image-create.mjs';
 import TranslationHelper from '../modules/translation-helper.mjs';
 import { getLocalBucketContents, uploadAnyImage } from '../modules/upload-s3.mjs';
 import presetData from '../modules/preset-data.mjs';
+import itemWeight from '../modules/item-weight.mjs';
 
 const excludeTypes = [
     'onlyFlea',
@@ -582,6 +583,9 @@ class UpdateItemCacheJob extends DataJob {
             }
     
             item[mappingProperties[propertyKey]] = propertyValue;
+        }
+        if (typeof item.weight === 'number') {
+            item.weight = itemWeight(this.bsgItems, item.id);
         }
     
         item.hasGrid = false;
