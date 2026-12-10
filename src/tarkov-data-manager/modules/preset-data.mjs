@@ -8,6 +8,7 @@ import dbConnection from './db-connection.mjs';
 import remoteData from './remote-data.mjs';
 import normalizeName from './normalize-name.js';
 import emitter from './emitter.mjs';
+import itemWeight from './item-weight.mjs';
 
 let items = false;
 let credits = false;
@@ -90,7 +91,7 @@ const presetData = {
                     }
                 }
             }
-            weight += (part._props.Weight * contained.count);
+            weight += (itemWeight(items, part._id) * contained.count);
             if (credits[part._id]) {
                 baseValue += (credits[part._id] * contained.count);
             } else {
