@@ -144,7 +144,7 @@ class UpdateQuestsJob extends DataJob {
                     continue;
                 }
                 this.addQuestLocalizations(this.rawQuestData[questId]);
-                if (this.rawQuestData[questId].isStoryQuest || this.rawQuestData[questId].notDisplayedQuest) {
+                if (this.isStoryOrHiddenQuest(questId)) {
                     //this.logger.warn(`Skipping story quest ${this.locales.en[`${questId} name`]} ${questId}`);
                     continue;
                 }
@@ -1997,6 +1997,12 @@ class UpdateQuestsJob extends DataJob {
                 if (req === options.chapter && req.status.includes(2)) {
                     continue;
                 }
+                if (this.questMode === 'tasks' && this.isStoryOrHiddenQuest(req.target)) {
+                    // Story and hidden quests are never published as tasks, so keeping this prerequisite would make
+                    // filterOutQuestsWithMissingPrecursor remove this task and every task that follows it.
+                    this.logger.warn(`Leaving out story prerequisite ${this.locales.en[`${req.target} name`] ?? ''} ${req.target} of ${this.locales.en[`${quest._id} name`]} ${quest._id}`);
+                    continue;
+                }
                 const questReq = {
                     task: req.target,
                     name: this.locales.en[`${req.target} name`],
@@ -2419,6 +2425,11 @@ class UpdateQuestsJob extends DataJob {
         } else {
             this.logger.warn(`objective ${obj.id} item ${obj.item_name} ${obj.item_id} has no known spawn`);
         }
+    }
+
+    isStoryOrHiddenQuest(questId) {
+        const quest = this.rawQuestData[questId];
+        return Boolean(quest?.isStoryQuest || quest?.notDisplayedQuest);
     }
 
     filterOutQuestsWithMissingPrecursor(quests) {
