@@ -1,6 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
+import sharp from 'sharp';
+
 import DataJob from '../modules/data-job.mjs';
 import remoteData from '../modules/remote-data.mjs';
 import tarkovData from '../modules/tarkov-data.mjs';
@@ -2138,8 +2140,32 @@ class UpdateQuestsJob extends DataJob {
             adjustedPlayersCompletedPercent: parseFloat((((this.achievementStats[ach.id] || 0) / this.achievementStats['65141c30ec10ff011f17cc3b']) * 100).toFixed(2)),
             imageLink: await this.retrieveImage({
                 filename: `achievement-${ach.id}-icon.webp`,
-                fetch: () => {
-                    return this.fenceFetch(`/achievement-image/${ach.id}?url=${ach.imageUrl}&rarity=${ach.rarity.toLowerCase()}`);
+                fetch: async () => {
+                    try {
+                        const [backplate, frame, icon] = await Promise.all([
+                            this.fenceFetch(`/achievement/backplate/${ach.rarity.toLowerCase()}`).then(res => res.arrayBuffer()).then(buffer => sharp(buffer)),
+                            this.fenceFetch(`/achievement/frame/${ach.rarity.toLowerCase()}`).then(res => res.arrayBuffer()),
+                            this.fencePassthrough(ach.imageUrl).then(res => res.arrayBuffer()),
+                        ]);
+                        const imageBuffer = await backplate.composite([
+                            {input: Buffer.from(icon)},
+                            {input: Buffer.from(frame)},
+                        ]).png().toBuffer();
+                        return new Response(imageBuffer, {
+                            status: 200,
+                            headers: {
+                                'Content-Type': 'image/png',
+                                'Content-Length': imageBuffer.length.toString(),    
+                            },
+                        });
+                    } catch (error) {
+                        return new Response(`Error composing achievement image: ${error.message}`, {
+                            status: 500,
+                            headers: {
+                                'Content-Type': 'text/plain',
+                            },
+                        });
+                    }
                 },
             }),
         };
