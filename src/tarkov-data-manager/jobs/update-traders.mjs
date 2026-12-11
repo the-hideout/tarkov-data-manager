@@ -128,7 +128,7 @@ class UpdateTradersJob extends DataJob {
                         insuranceRate: null,
                         repairCostMultiplier: null,
                         imageLink: `https://${cloudflare.buckets.images.domain}/unknown-trader.webp`,
-                        image4xLink: `https://${pcloudflare.buckets.images.domain}/unknown-trader-4x.webp`,
+                        image4xLink: `https://${cloudflare.buckets.images.domain}/unknown-trader-4x.webp`,
                     };
                     if (trader.insurance.availability){
                         levelData.insuranceRate = parseInt(level.insurance_price_coef) / 100;
