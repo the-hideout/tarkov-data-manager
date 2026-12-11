@@ -74,7 +74,7 @@ mysql -u root -p'password' -e "USE tarkov; SELECT COUNT(*) FROM price_data;"
 
 The following variables should be configured in your creds.env file for the data manager to function properly:
 
-- `AWS_SECRET_ACCESS_KEY`/`AWS_ACCESS_KEY_ID`: For interacting with the AWS bucket where images are stored.
+- `AWS_SECRET_ACCESS_KEY`/`AWS_ACCESS_KEY_ID`: For the asset and player buckets when `CDN_STORAGE_BACKEND` is `s3` (the default).
 - `AUTH_PASSWORD`: The password to log into the web interface.
 - `AUTH_SECRET`: Used for secure cookies.
 - `CLOUDFLARE_TOKEN`: Used for putting data in cloudflare for the API.
@@ -84,3 +84,14 @@ The following variables should be configured in your creds.env file for the data
 - `WS_PASSWORD`: Used to authenticate commands sent to price scanners.
 - `WEBHOOK_URL`: The Discord webhook url for alerts.
 - `WEBHOOK_USER`: The optional user name that should be used for any sent Discord webhook alerts.
+
+### R2 for the asset and player buckets
+
+To switch the CDN uploader, set these values in the deployment's `creds.env`:
+
+- `CDN_STORAGE_BACKEND=r2`
+- `CDN_R2_ACCOUNT_ID`: The Cloudflare account that owns the buckets.
+- `CDN_R2_ASSETS_BUCKET` and `CDN_R2_PLAYERS_BUCKET`: The R2 bucket names.
+- `CDN_R2_ACCESS_KEY_ID` and `CDN_R2_SECRET_ACCESS_KEY`: R2 credentials with Object Read & Write access to those two buckets only.
+
+Keep `S3_BUCKET` set to the public assets hostname. Asset links and cache purges still use that hostname, and player index URLs still use `players.tarkov.dev`. The existing R2 credentials for the JSON API are separate.

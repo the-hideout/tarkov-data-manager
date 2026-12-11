@@ -72,7 +72,7 @@ class UpdateProfileIndexJob extends DataJob {
                 contentType: 'application/json',
                 contentEncoding: 'gzip'
             });
-            this.logger.log('Uploaded index.json to S3');
+            this.logger.log('Uploaded index.json');
             await cloudflare.purgeCache(url);
             this.logger.log(`Purged cache for ${url}`);
             gzipBuffer = zlib.gzipSync(JSON.stringify(updated[gameMode.name]));
@@ -82,7 +82,7 @@ class UpdateProfileIndexJob extends DataJob {
                 contentType: 'application/json',
                 contentEncoding: 'gzip'
             });
-            this.logger.log('Uploaded updated.json to S3');
+            this.logger.log('Uploaded updated.json');
             await cloudflare.purgeCache(url);
             this.logger.log(`Purged cache for ${url}`);
         }
