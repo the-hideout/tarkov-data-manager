@@ -337,14 +337,21 @@ const presetData = {
                 'mod_equipment_001',
                 'mod_equipment_000',
             ];
+            let nonPlates = 0;
             slotLoop: for (const slotName of slotNames) {
                 for (let i = items.length - 1; i > -1; i--) {
                     const part = items[i];
+                    if (!part.slotId.endsWith('_plate')) {
+                        nonPlates++;
+                    }
                     if (part.slotId === slotName) {
                         appendName = `${part._tpl} ShortName`;
                         break slotLoop;
                     }
                 }
+            }
+            if (appendName === 'Stripped' && nonPlates === 0) {
+                appendName = 'Default';
             }
         }
         await dbConnection.query(`
