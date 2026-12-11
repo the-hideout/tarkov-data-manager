@@ -15,6 +15,8 @@ const namespace = process.env.NODE_ENV === 'production' ? '2e6feba88a9e4097b6d22
 const accountId = '424ad63426a1ae47d559873f929eb9fc';
 //namespace = '2e6feba88a9e4097b6d2209191ed4ae5'; // force production
 
+const useR2 = process.env.CDN_STORAGE_BACKEND === 'r2';
+
 const buckets = {
     jsonApi: {
         name: process.env.NODE_ENV === 'production' ? 'api' : 'api-dev',
@@ -25,7 +27,7 @@ const buckets = {
         domain: 'assets.tarkov.dev',
     },
     playerProfiles: {
-        name: 'tarkov-players',
+        name: useR2 ? 'tarkov-players' : 'players.tarkov.dev',
         domain: 'players.tarkov.dev',
     },
 };
