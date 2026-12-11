@@ -87,11 +87,8 @@ The following variables should be configured in your creds.env file for the data
 
 ### R2 for the asset and player buckets
 
-To switch the CDN uploader, set these values in the deployment's `creds.env`:
+To switch the CDN uploader, set this value in the deployment's `creds.env`:
 
 - `CDN_STORAGE_BACKEND=r2`
-- `CDN_R2_ACCOUNT_ID`: The Cloudflare account that owns the buckets.
-- `CDN_R2_ASSETS_BUCKET` and `CDN_R2_PLAYERS_BUCKET`: The R2 bucket names.
-- `CDN_R2_ACCESS_KEY_ID` and `CDN_R2_SECRET_ACCESS_KEY`: R2 credentials with Object Read & Write access to those two buckets only.
 
 Keep `S3_BUCKET` set to the public assets hostname. Asset links and cache purges still use that hostname, and player index URLs still use `players.tarkov.dev`. The existing R2 credentials for the JSON API are separate.
