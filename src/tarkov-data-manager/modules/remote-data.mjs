@@ -62,10 +62,10 @@ const removeItemImages = async (item) => {
     const files = [];
     for (const imgKey in imgGen.imageFunctions.imageSizes) {
         const imgType = imgGen.imageFunctions.imageSizes[imgKey];
-        if (!item[imgType.field]) {
-            continue;
+        const key = cloudflare.buckets.images.keyFromUrl(item[imgType.field]);
+        if (key) {
+            files.push(key);
         }
-        files.push(item[imgType.field].replace(`${cloudflare.buckets.images.domain}/`, ''));
     }
     if (!files.length) {
         return;

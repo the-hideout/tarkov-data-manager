@@ -91,4 +91,6 @@ To switch the CDN uploader, set this value in the deployment's `creds.env`:
 
 - `CDN_STORAGE_BACKEND=r2`
 
-Keep `S3_BUCKET` set to the public assets hostname. Asset links and cache purges still use that hostname, and player index URLs still use `players.tarkov.dev`. The existing R2 credentials for the JSON API are separate.
+R2 uses the JSON API's existing `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`. Give that key object read and write access to both CDN buckets before switching. The public URLs stay on `assets.tarkov.dev` and `players.tarkov.dev`.
+
+For S3, set `CDN_STORAGE_BACKEND=s3` and keep `S3_BUCKET` and the AWS credentials configured.

@@ -3,6 +3,7 @@
 import Cloudflare from 'cloudflare';
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 
+import { getCdnStorage } from './cdn-storage.mjs';
 import sleep from './sleep.js';
 
 const BASE_URL = 'https://api.cloudflare.com/client/v4/';
@@ -15,21 +16,15 @@ const namespace = process.env.NODE_ENV === 'production' ? '2e6feba88a9e4097b6d22
 const accountId = '424ad63426a1ae47d559873f929eb9fc';
 //namespace = '2e6feba88a9e4097b6d2209191ed4ae5'; // force production
 
-const useR2 = process.env.CDN_STORAGE_BACKEND === 'r2';
+export const cdn = getCdnStorage(process.env);
 
 const buckets = {
     jsonApi: {
         name: process.env.NODE_ENV === 'production' ? 'api' : 'api-dev',
         domain: process.env.NODE_ENV === 'production' ? 'json.tarkov.dev' : 'json-dev.tarkov.dev',
     },
-    images: {
-        name: 'tarkov-assets-datasync-test',
-        domain: 'assets.tarkov.dev',
-    },
-    playerProfiles: {
-        name: useR2 ? 'tarkov-players' : 'players.tarkov.dev',
-        domain: 'players.tarkov.dev',
-    },
+    images: cdn.images,
+    playerProfiles: cdn.playerProfiles,
 };
 
 const s3Client = new S3Client({

@@ -1,5 +1,5 @@
 import imgGen from 'tarkov-dev-image-generator';
-import cloudflare from '../modules/cloudflare.mjs';
+import cloudflare, { cdn } from '../modules/cloudflare.mjs';
 
 import DataJob from '../modules/data-job.mjs';
 import remoteData from '../modules/remote-data.mjs';
@@ -13,8 +13,8 @@ class CheckImageLinksJob extends DataJob {
     }
 
     async run() {
-        if (!process.env.AWS_ACCESS_KEY_ID || !process.env.AWS_SECRET_ACCESS_KEY) {
-            this.logger.log('aws variables not configured; skipping check-image-links job');
+        if (!cdn.hasCredentials) {
+            this.logger.log('CDN storage credentials missing, skipping check-image-links job');
             this.logger.end();
             return;
         }
@@ -26,7 +26,7 @@ class CheckImageLinksJob extends DataJob {
 
         const activeItems = [...itemData.values()].filter(item => !item.types?.includes('disabled'));
 
-        this.logger.log(`Retrieved ${allKeys.length} S3 bucket images`);
+        this.logger.log(`Retrieved ${allKeys.length} bucket images`);
 
         const baseKeys = [];
 

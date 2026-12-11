@@ -6,6 +6,7 @@ import imgGen from 'tarkov-dev-image-generator';
 import remoteData from './remote-data.mjs';
 import { query } from './db-connection.mjs';
 import { dashToCamelCase } from './string-functions.mjs';
+import { cdn } from './cloudflare.mjs';
 import { uploadToS3 } from './upload-s3.mjs';
 import { createAndUploadFromSource } from './image-create.mjs';
 import presetData from './preset-data.mjs';
@@ -1311,8 +1312,8 @@ const scannerApi = {
     submitSourceImages: async (options) => {
         const response = {errors: [], warnings: [], data: []};
     
-        if (!process.env.AWS_ACCESS_KEY_ID || !process.env.AWS_SECRET_ACCESS_KEY) {
-            response.errors.push('aws variables not configured; image upload disabled');
+        if (!cdn.hasCredentials) {
+            response.errors.push('CDN storage credentials missing, image upload disabled');
             return response;
         }
 
@@ -1342,8 +1343,8 @@ const scannerApi = {
         const response = {errors: [], warnings: [], data: []};
 
         try {
-            if (!process.env.AWS_ACCESS_KEY_ID || !process.env.AWS_SECRET_ACCESS_KEY) {
-                throw new Error('aws variables not configured; image upload disabled');
+            if (!cdn.hasCredentials) {
+                throw new Error('CDN storage credentials missing, image upload disabled');
             }
 
             if (!options.id) {
@@ -1373,8 +1374,8 @@ const scannerApi = {
     submitImage: async (options, user) => {
         const response = {errors: [], warnings: [], data: []};
 
-        if (!process.env.AWS_ACCESS_KEY_ID || !process.env.AWS_SECRET_ACCESS_KEY) {
-            response.errors.push('aws variables not configured; image upload disabled');
+        if (!cdn.hasCredentials) {
+            response.errors.push('CDN storage credentials missing, image upload disabled');
             return response;
         }
 
