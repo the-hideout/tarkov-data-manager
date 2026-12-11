@@ -68,7 +68,7 @@ class UpdateProfileIndexJob extends DataJob {
             let gzipBuffer = zlib.gzipSync(JSON.stringify(profiles[gameMode.name]));
             this.logger.log('Completed gzip of profile data');
             let url = await uploadFile(gzipBuffer, indexPath + 'index.json', {
-                bucket: 'players.tarkov.dev',
+                bucket: cloudflare.buckets.playerProfiles.name,
                 contentType: 'application/json',
                 contentEncoding: 'gzip'
             });
@@ -78,7 +78,7 @@ class UpdateProfileIndexJob extends DataJob {
             gzipBuffer = zlib.gzipSync(JSON.stringify(updated[gameMode.name]));
             this.logger.log('Completed gzip of profile updated data');
             url = await uploadFile(gzipBuffer, indexPath + 'updated.json', {
-                bucket: 'players.tarkov.dev',
+                bucket: cloudflare.buckets.playerProfiles.name,
                 contentType: 'application/json',
                 contentEncoding: 'gzip'
             });

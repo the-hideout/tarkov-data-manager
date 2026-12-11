@@ -1,4 +1,5 @@
 import imgGen from 'tarkov-dev-image-generator';
+import cloudflare from '../modules/cloudflare.mjs';
 
 import DataJob from '../modules/data-job.mjs';
 import remoteData from '../modules/remote-data.mjs';
@@ -38,7 +39,7 @@ class CheckImageLinksJob extends DataJob {
             for (const key in imageSizes) {
                 const imgSize = imageSizes[key];
                 if (item[imgSize.field]) {
-                    const filename = item[imgSize.field].replace(`https://${process.env.S3_BUCKET}/`, '');
+                    const filename = item[imgSize.field].replace(`https://${cloudflare.buckets.images.domain}/`, '');
                     if (!allKeys.includes(filename)) {
                         deadLinks++;
                         logger.warn(`${item.name} ${item.id} ${imgSize.field} has no corresponding image in S3`);
@@ -78,7 +79,7 @@ class CheckImageLinksJob extends DataJob {
                 this.logger.warn(`Item ${item.name} ${item.id} does not have ${imgType.field}, but image exists in S3`);
                 continue;
             }
-            if (imageLink !== `https://${process.env.S3_BUCKET}/${filename}`) {
+            if (imageLink !== `https://${cloudflare.buckets.images.domain}/${filename}`) {
                 //this.logger.warn(`Item ${item.name} ${item.id} ${imgType.field} ${item[imgType.field]} does not match filename in S3 ${filename}`);
                 oldImages++;
             }

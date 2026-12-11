@@ -1,6 +1,7 @@
 import DataJob from '../modules/data-job.mjs';
 import tarkovData from '../modules/tarkov-data.mjs';
 import s3 from '../modules/upload-s3.mjs';
+import cloudflare from '../modules/cloudflare.mjs';
 
 class UpdateTradersJob extends DataJob {
     constructor(options) {
@@ -71,7 +72,7 @@ class UpdateTradersJob extends DataJob {
                             return this.fencePassthrough(`https://s3-prod.escapefromtarkov.com/regular${trader.avatar}`);
                         },
                     }),
-                    image4xLink: `https://${process.env.S3_BUCKET}/unknown-trader-4x.webp`,
+                    image4xLink: `https://${cloudflare.buckets.images.domain}/unknown-trader-4x.webp`,
                 };
                 if (traderData.id === this.globals.config.FenceSettings.FenceId) {
                     for (const minRepLevel in this.globals.config.FenceSettings.Levels) {
@@ -101,7 +102,7 @@ class UpdateTradersJob extends DataJob {
                     });
                 }
                 if (this.s3Images.includes(`${traderData.id}-4x.webp`)) {
-                    traderData.image4xLink = `https://${process.env.S3_BUCKET}/${traderData.id}-4x.webp`;
+                    traderData.image4xLink = `https://${cloudflare.buckets.images.domain}/${traderData.id}-4x.webp`;
                 }
                 if (!this.locales.en[`${trader._id} Nickname`]) {
                     this.logger.warn(`No trader id ${trader._id} found in locale_en.json`);
@@ -126,8 +127,8 @@ class UpdateTradersJob extends DataJob {
                         payRate: buyCoef ? (100 - buyCoef) / 100 : 0.0001,
                         insuranceRate: null,
                         repairCostMultiplier: null,
-                        imageLink: `https://${process.env.S3_BUCKET}/unknown-trader.webp`,
-                        image4xLink: `https://${process.env.S3_BUCKET}/unknown-trader-4x.webp`,
+                        imageLink: `https://${cloudflare.buckets.images.domain}/unknown-trader.webp`,
+                        image4xLink: `https://${pcloudflare.buckets.images.domain}/unknown-trader-4x.webp`,
                     };
                     if (trader.insurance.availability){
                         levelData.insuranceRate = parseInt(level.insurance_price_coef) / 100;
@@ -136,10 +137,10 @@ class UpdateTradersJob extends DataJob {
                         levelData.repairCostMultiplier = 1 + (parseInt(level.repair_price_coef) / 100);
                     }
                     if (this.s3Images.includes(`${traderData.id}-${levelData.level}.webp`)) {
-                        levelData.imageLink = `https://${process.env.S3_BUCKET}/${traderData.id}-${levelData.level}.webp`;
+                        levelData.imageLink = `https://${cloudflare.buckets.images.domain}/${traderData.id}-${levelData.level}.webp`;
                     }
                     if (this.s3Images.includes(`${traderData.id}-${levelData.level}-4x.webp`)) {
-                        levelData.image4xLink = `https://${process.env.S3_BUCKET}/${traderData.id}-${levelData.level}-4x.webp`;
+                        levelData.image4xLink = `https://${cloudflare.buckets.images.domain}/${traderData.id}-${levelData.level}-4x.webp`;
                     }
                     traderData.levels.push(levelData);
                 }

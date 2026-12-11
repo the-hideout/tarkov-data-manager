@@ -9,6 +9,7 @@ import emitter from './emitter.mjs';
 import s3 from './upload-s3.mjs';
 import dogtags from './dogtags.mjs';
 import { camelCaseToSnakeCase } from './string-functions.mjs';
+import cloudflare from './cloudflare.mjs';
 
 const myData = new Map();
 let lastRefresh = new Date(0);
@@ -59,16 +60,12 @@ const removeItemImages = async (item) => {
         return;
     }
     const files = [];
-    const s3Bucket = process.env.S3_BUCKET;
-    if (!s3Bucket) {
-        return;
-    }
     for (const imgKey in imgGen.imageFunctions.imageSizes) {
         const imgType = imgGen.imageFunctions.imageSizes[imgKey];
         if (!item[imgType.field]) {
             continue;
         }
-        files.push(item[imgType.field].replace(`${s3Bucket}/`, ''));
+        files.push(item[imgType.field].replace(`${cloudflare.buckets.images.domain}/`, ''));
     }
     if (!files.length) {
         return;
