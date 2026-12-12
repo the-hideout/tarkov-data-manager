@@ -1,0 +1,29 @@
+<%- include('partials/header') %>
+<div class="row">
+    <div class="section col s12">
+        <a href="/scanners" class="waves-effect waves-light btn filled"><i class="material-icons left">scanner</i>Scanners</a>
+        <ul class="browser-default">
+            <li>Active: <%= activeScanners %></li>
+        </ul>
+    </div>
+    <div class="divider col s12"></div>
+    <div class="section col s12">
+        <a href="/items" class="waves-effect waves-light btn filled"><i class="material-icons left">search</i>Items</a>
+        <ul class="browser-default">
+            <li>Total: <%= itemCount %></li>
+<% if (untaggedCount > 0) { -%>
+            <li>Untagged: <%= untaggedCount %></li>
+<% } -%>
+<% if (missingImageItemCount > 0) { -%>
+            <li>Missing image(s): <%= missingImageItemCount %> items missing <%= missingImageCount %> total images</li>
+<% } -%>
+<% if (missingWikiCount > 0) { -%>
+            <li>Missing wiki link: <%= missingWikiCount %></li>
+<% } -%>
+        </ul>
+    </div>
+    <div class="section col s12">
+        Running in <%= nodeEnv %> mode.
+    </div>
+</div>
+<%- include('partials/footer') %>

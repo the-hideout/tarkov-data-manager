@@ -1,0 +1,162 @@
+<%- include('partials/header', { include: ['datatables'] }) %>
+<script src="/items.js"></script>
+<div>
+    <ul class="collapsible">
+        <li>
+            <div class="collapsible-header"><i class="material-icons">filter_list</i>Item&nbsp;Filters</div>
+            <div class="collapsible-body">
+                <div>Item Types</div>
+                <div>
+                    <a class="waves-effect waves-light btn tonal filter-types-all"><i class="material-icons left">all_inclusive</i>All</a>
+                    <a class="waves-effect waves-light btn tonal filter-types-none"><i class="material-icons left">not_interested</i>None</a>
+                </div>
+                <div>
+                    <label>
+                        <input class="filter-types-require-selected" name="type-filter-function" type="radio" value="any">
+                        <span>Require any</span>
+                    </label>
+                    <label>
+                        <input class="filter-types-require-selected" name="type-filter-function" type="radio" value="all">
+                        <span>Require all</span>
+                    </label>
+                    <label>
+                        <input class="filter-types-require-selected" name="type-filter-function" type="radio" value="none" checked>
+                        <span>Exclude</span>
+                    </label>
+                </div>
+                <div class="row">
+<% for (const type of itemTypes) { -%>
+                    <div class="col s4 m3 l2">
+                        <label for="type-<%= type %>" class="no-wrap">
+                            <input type="checkbox" class="filled-in filter-type" id="type-<%= type %>" value="<%= type %>"<%= type === 'disabled' ? ' checked' : '' %> />
+                            <span><%= type %></span>
+                        </label>
+                    </div>
+<% } -%>
+                </div>
+                <div>Special Filters</div>
+                <div>
+                    <a class="waves-effect waves-light btn tonal filter-special-all"><i class="material-icons left">all_inclusive</i>All</a>
+                    <a class="waves-effect waves-light btn tonal filter-special-none"><i class="material-icons left">not_interested</i>None</a>
+                </div>
+                <div class="row">
+<% for (const type of specialFilters) { -%>
+                    <div class="col s4 m3 l2">
+                        <label for="type-<%= type %>">
+                            <input type="checkbox" class="filled-in filter-special" id="type-<%= type %>" value="<%= type %>"<%= type === 'all' ? ' checked' : '' %> />
+                            <span><%= type %></span>
+                        </label>
+                    </div>
+<% } -%>
+                </div>
+            </div>
+        </li>
+    </ul>
+</div>
+<div class="row">
+    <div class="col s12">
+        <table class="highlight main">
+            <thead>
+                <tr>
+                    <th>
+                        Name
+                    </th>
+                    <th>
+                        Images
+                    </th>
+                    <th>
+                        Tags
+                    </th>
+                    <!--th>
+                        Price
+                    </th-->
+                </tr>
+            </thead>
+            <tbody>
+            </tbody>
+        </table>
+    </div>
+</div>
+<div id="modal-edit-item" class="modal modal-fixed-footer">
+    <div class="modal-content">
+        <h4 class="item-content name"></h4>
+        <div class="item-content id"></div>
+        <div class="row">
+            <form class="col s12 post-url item-attribute id" data-attribute="action" data-prepend-value="/items/edit/" method="post" action="">
+                <div class="row">
+                    <div class="col s4">
+                        <div>8x image</div>
+                        <div class="input-field item-image image_8x_link"></div>
+                        <div>Upload new 8x image</div>
+                        <input id="image-8x-upload" class="single-upload" type="file" name="8x-upload" />
+                    </div>
+                    <div class="col s4">
+                        <div>512px image</div>
+                        <div class="input-field item-image image_512_link"></div>
+                        <div>Upload new 512 image</div>
+                        <input id="image-512-upload" class="single-upload" type="file" name="512-upload" />
+                    </div>
+                    <div class="col s4">
+                        <div>Inspect image</div>
+                        <div class="input-field item-image image_link"></div>
+                        <div>Upload new inspect image</div>
+                        <input id="image-upload" class="single-upload" type="file" name="image-upload" />
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="col s4">
+                        <div>Base image</div>
+                        <div class="input-field item-image base_image_link"></div>
+                        <div>Upload new base image</div>
+                        <input id="base-image-upload" class="single-upload" type="file" name="base-image-upload" />
+                    </div>
+                    <div class="col s4">
+                        <div>Grid image</div>
+                        <div class="input-field item-image grid_image_link"></div>
+                        <div>Upload new grid image</div>
+                        <input id="grid-image-upload" class="single-upload" type="file" name="grid-image-upload" />
+                    </div>
+                    <div class="col s4">
+                        <div>Icon</div>
+                        <div class="input-field item-image icon_link"></div>
+                        <div>Upload new icon</div>
+                        <input id="icon-upload" class="single-upload" type="file" name="icon-upload" />
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="col s12">
+                        <div class="input-field item-image source-image"></div>
+                        <div>Generate new images from source image</div>
+                        <input id="source-upload" type="file" name="source-upload" />
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="col s12">
+                        <a href="" class="image-download">Download Images from S3</a>
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="input-field col s2">
+                        <a class="item-attribute wiki_link" data-attribute="href" href="">WIKI</a>
+                    </div>
+                    <div class="input-field col s10">
+                        <input value="" id="wiki-link" type="text" class="validate item-value wiki_link" name="wiki-link" placeholder=" ">
+                        <label for="wiki-link">wiki link</label>
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="input-field col s2 item-match_index"></div>
+                    <div class="input-field col s10">
+                        <input value="" id="match-index" type="text" class="validate item-value match_index" name="match-index" placeholder=" ">
+                        <label for="match-index">Match index</label>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+    <div class="modal-footer">
+        <a href="#!" class="waves-effect waves-green btn edit-item-save">Save</a>
+        <a href="#!" class="modal-close waves-effect waves-green btn-flat edit-item-cancel">Cancel</a>
+    </div>
+</div>
+<%- include('partials/footer') %>
