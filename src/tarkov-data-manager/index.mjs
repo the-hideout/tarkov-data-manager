@@ -83,7 +83,7 @@ const users = {
     "admin": process.env.AUTH_PASSWORD
 };
 
-const SESSION_VERSION = '2';
+const SESSION_VERSION = '3';
 
 // cookie-session takes its cookie options at the top level (not nested under `cookie` like express-session)
 const sess = {
