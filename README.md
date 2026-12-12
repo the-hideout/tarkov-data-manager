@@ -74,7 +74,7 @@ mysql -u root -p'password' -e "USE tarkov; SELECT COUNT(*) FROM price_data;"
 
 The following variables should be configured in your creds.env file for the data manager to function properly:
 
-- `AWS_SECRET_ACCESS_KEY`/`AWS_ACCESS_KEY_ID`: For interacting with the AWS bucket where images are stored.
+- `AWS_SECRET_ACCESS_KEY`/`AWS_ACCESS_KEY_ID`: For the asset and player buckets when `CDN_STORAGE_BACKEND` is `s3` (the default).
 - `AUTH_PASSWORD`: The password to log into the web interface.
 - `AUTH_SECRET`: Used for secure cookies.
 - `CLOUDFLARE_TOKEN`: Used for putting data in cloudflare for the API.
@@ -84,3 +84,13 @@ The following variables should be configured in your creds.env file for the data
 - `WS_PASSWORD`: Used to authenticate commands sent to price scanners.
 - `WEBHOOK_URL`: The Discord webhook url for alerts.
 - `WEBHOOK_USER`: The optional user name that should be used for any sent Discord webhook alerts.
+
+### R2 for the asset and player buckets
+
+To switch the CDN uploader, set this value in the deployment's `creds.env`:
+
+- `CDN_STORAGE_BACKEND=r2`
+
+R2 uses the JSON API's existing `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`. Give that key object read and write access to both CDN buckets before switching. The public URLs stay on `assets.tarkov.dev` and `players.tarkov.dev`.
+
+For S3, set `CDN_STORAGE_BACKEND=s3` and keep `S3_BUCKET` and the AWS credentials configured.

@@ -348,7 +348,7 @@ class DataJob {
 
     r2Put = async (key, data, options = {}) => {
         const dataString = JSON.stringify(data);
-        const publicPath = `https://${cloudflare.bucketDomain}.tarkov.dev/${key}`;
+        const publicPath = `https://${cloudflare.buckets.jsonApi.domain}/${key}`;
         let response;
         const etag = this.getEtag(dataString);
         try {
@@ -375,6 +375,7 @@ class DataJob {
         const start = new Date();
         if (freshData) {
             await cloudflare.r2Put({
+                Bucket: cloudflare.buckets.jsonApi.name,
                 Key: key,
                 ContentType: 'application/json',
                 Body: dataString,
@@ -796,12 +797,12 @@ class DataJob {
         const s3FileName = options.filename;
         let fallback;
         if (options.fallback) {
-            fallback = `https://${process.env.S3_BUCKET}/${options.fallback}`;
+            fallback = `https://${cloudflare.buckets.images.domain}/${options.fallback}`;
         }
         if (!options.filename) {
             return Promise.reject(new Error('options must include filename'));
         }
-        const s3ImageLink = `https://${process.env.S3_BUCKET}/${s3FileName}`;
+        const s3ImageLink = `https://${cloudflare.buckets.images.domain}/${s3FileName}`;
         if (this.s3Images.includes(s3FileName) && !options.forceDownload) {
             return s3ImageLink;
         }

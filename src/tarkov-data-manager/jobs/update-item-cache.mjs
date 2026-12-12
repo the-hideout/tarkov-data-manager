@@ -14,6 +14,7 @@ import TranslationHelper from '../modules/translation-helper.mjs';
 import { getLocalBucketContents, uploadAnyImage } from '../modules/upload-s3.mjs';
 import presetData from '../modules/preset-data.mjs';
 import itemWeight from '../modules/item-weight.mjs';
+import cloudflare from '../modules/cloudflare.mjs';
 
 const excludeTypes = [
     'onlyFlea',
@@ -794,7 +795,7 @@ class UpdateItemCacheJob extends DataJob {
 
     async setSkillImageLink(skill) {
         const s3FileName = `skill-${skill.id}-icon.webp`;
-        const s3ImageLink = `https://${process.env.S3_BUCKET}/${s3FileName}`;
+        const s3ImageLink = `https://${cloudflare.buckets.images.domain}/${s3FileName}`;
         if (this.s3Images.includes(s3FileName)) {
             skill.imageLink = s3ImageLink;
             return;
@@ -815,7 +816,7 @@ class UpdateItemCacheJob extends DataJob {
 
     async getHandbookCategoryImageLink(category) {
         const s3FileName = `handbook-category-${category.Id}-icon.webp`;
-        const s3ImageLink = `https://${process.env.S3_BUCKET}/${s3FileName}`;
+        const s3ImageLink = `https://${cloudflare.buckets.images.domain}/${s3FileName}`;
         if (this.s3Images.includes(s3FileName)) {
             return s3ImageLink;
         }

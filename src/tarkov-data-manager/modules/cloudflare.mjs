@@ -3,6 +3,7 @@
 import Cloudflare from 'cloudflare';
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 
+import { getCdnStorage } from './cdn-storage.mjs';
 import sleep from './sleep.js';
 
 const BASE_URL = 'https://api.cloudflare.com/client/v4/';
@@ -15,9 +16,16 @@ const namespace = process.env.NODE_ENV === 'production' ? '2e6feba88a9e4097b6d22
 const accountId = '424ad63426a1ae47d559873f929eb9fc';
 //namespace = '2e6feba88a9e4097b6d2209191ed4ae5'; // force production
 
-const bucket = process.env.NODE_ENV === 'production' ? 'api' : 'api-dev';
+export const cdn = getCdnStorage(process.env);
 
-const bucketDomain = process.env.NODE_ENV === 'production' ? 'json' : 'json-dev';
+const buckets = {
+    jsonApi: {
+        name: process.env.NODE_ENV === 'production' ? 'api' : 'api-dev',
+        domain: process.env.NODE_ENV === 'production' ? 'json.tarkov.dev' : 'json-dev.tarkov.dev',
+    },
+    images: cdn.images,
+    playerProfiles: cdn.playerProfiles,
+};
 
 const s3Client = new S3Client({
     region: "auto",
@@ -352,7 +360,9 @@ const cloudflare = {
         return response;
     },
     r2Put: (uploadParams) => {
-        uploadParams.Bucket = bucket;
+        if (!uploadParams.Bucket) {
+            return Promise.reject(new Error('Bucket parameter missing'));
+        }
         if (!uploadParams.Key) {
             return Promise.reject(new Error('Key parameter missing'));
         }
@@ -362,7 +372,8 @@ const cloudflare = {
         uploadParams.ContentType ??= 'text/html';
         return s3Client.send(new PutObjectCommand(uploadParams));
     },
-    bucketDomain,
+    buckets,
+    s3Client,
 };
 
 export const { put } = cloudflare;
