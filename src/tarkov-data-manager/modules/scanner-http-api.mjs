@@ -4,6 +4,7 @@ import path from 'node:path';
 import formidable from 'formidable';
 import sharp from 'sharp';
 
+import { cdn } from './cloudflare.mjs';
 import scannerApi from './scanner-api.mjs';
 
 const uploadCacheDir = path.join(import.meta.dirname, '..', 'cache', 'image-uploads');
@@ -48,8 +49,8 @@ const submitImage = async (request, user) => {
 
         console.log(`User ${user.username} submitting image`);
 
-        if (!process.env.AWS_ACCESS_KEY_ID || !process.env.AWS_SECRET_ACCESS_KEY) {
-            response.errors.push('aws variables not configured; image upload disabled');
+        if (!cdn.hasCredentials) {
+            response.errors.push('CDN storage credentials missing, image upload disabled');
             return response;
         }
         [fields, files] = await form.parse(request);

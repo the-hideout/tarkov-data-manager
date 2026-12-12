@@ -6,21 +6,23 @@ import { S3Client, PutObjectCommand, GetObjectCommand, ListObjectsV2Command, Hea
 import { fromEnv } from '@aws-sdk/credential-providers';
 import imgGen from 'tarkov-dev-image-generator';
 
-import cloudflare from './cloudflare.mjs';
+import cloudflare, { cdn } from './cloudflare.mjs';
 import remoteData from './remote-data.mjs';
 
 const { imageSizes } = imgGen.imageFunctions;
 
-const s3 = new S3Client({
+const s3 = cdn.useR2 ? cloudflare.s3Client : new S3Client({
     region: 'us-east-1',
     credentials: fromEnv(),
 });
 
+const images = cloudflare.buckets.images;
+
 sharp.cache( { files: 0 } );
 
 export async function uploadFile(fileBuffer, filename, options) {
-    if (!process.env.AWS_ACCESS_KEY_ID || !process.env.AWS_SECRET_ACCESS_KEY) {
-        return Promise.reject(new Error('aws variables not configured; file upload disabled'));
+    if (!cdn.hasCredentials) {
+        return Promise.reject(new Error('CDN storage credentials missing, file upload disabled'));
     }
     if (typeof options !== 'object') {
         options = {};
@@ -31,44 +33,40 @@ export async function uploadFile(fileBuffer, filename, options) {
     if (!options.contentEncoding) {
         return Promise.reject(new Error('Must specify content encoding'));
     }
-    if (!options.bucket) {
+    if (!options.bucket?.name || typeof options.bucket.url !== 'function') {
         return Promise.reject(new Error('Must specify bucket'));
     }
     const uploadParams = {
-        Bucket: options.bucket,
+        Bucket: options.bucket.name,
         Key: filename,
         ContentType: options.contentType,
         ContentEncoding: options.contentEncoding,
         Body: fileBuffer,
     };
     await s3.send(new PutObjectCommand(uploadParams));
-    return `https://${options.bucket}/${filename}`;
+    return options.bucket.url(filename);
 }
 
 export async function uploadAnyImage(image, filename, contentType) {
-    if (!process.env.AWS_ACCESS_KEY_ID || !process.env.AWS_SECRET_ACCESS_KEY) {
-        return Promise.reject(new Error('aws variables not configured; image upload disabled'));
+    if (!cdn.hasCredentials) {
+        return Promise.reject(new Error('CDN storage credentials missing, image upload disabled'));
     }
 
     const uploadParams = {
-        Bucket: process.env.S3_BUCKET,
+        Bucket: images.name,
         Key: filename,
         ContentType: contentType,
         Body: await image.toBuffer()
     };
     await s3.send(new PutObjectCommand(uploadParams));
-    let purged = false;
-    if (fileExistsInS3(filename)) {
-        await cloudflare.purgeCache(`https://${uploadParams.Bucket}/${uploadParams.Key}`);
-        purged = true;
-    }
+    await cloudflare.purgeCache(images.url(filename));
     addToLocalBucket(filename);
-    return purged;
+    return true;
 }
 
 async function upload(image, imageType, id) {
-    if (!process.env.AWS_ACCESS_KEY_ID || !process.env.AWS_SECRET_ACCESS_KEY) {
-        return Promise.reject(new Error('aws variables not configured; image upload disabled'));
+    if (!cdn.hasCredentials) {
+        return Promise.reject(new Error('CDN storage credentials missing, image upload disabled'));
     }
     const typeInfo = imageSizes[imageType];
     if (!typeInfo) {
@@ -90,14 +88,14 @@ async function upload(image, imageType, id) {
     }
         
     const uploadParams = {
-        Bucket: process.env.S3_BUCKET,
+        Bucket: images.name,
         Key: `${id}-${imageType}.${typeInfo.format}`,
         ContentType: typeInfo.contentType,
         Body: await image.toBuffer()
     };
     await s3.send(new PutObjectCommand(uploadParams));
-    console.log(`${id} ${imageType} saved to s3`);
-    const imageLink = `https://${uploadParams.Bucket}/${uploadParams.Key}`;
+    console.log(`${id} ${imageType} saved to ${images.name}`);
+    const imageLink = images.url(uploadParams.Key);
     if (typeInfo.field) {
         await remoteData.setProperty(id, typeInfo.field, imageLink)
     }
@@ -107,8 +105,8 @@ async function upload(image, imageType, id) {
 }
 
 async function downloadFromId(item) {
-    if (!process.env.AWS_ACCESS_KEY_ID || !process.env.AWS_SECRET_ACCESS_KEY) {
-        return Promise.reject(new Error('aws variables not configured; image download disabled'));
+    if (!cdn.hasCredentials) {
+        return Promise.reject(new Error('CDN storage credentials missing, image download disabled'));
     }
     if (typeof item === 'string') {
         allItems = await remoteData.get();
@@ -120,7 +118,7 @@ async function downloadFromId(item) {
     for (const imageType in imageSizes) {
         const typeInfo = imageSizes[imageType];
         const input = {
-            Bucket: process.env.S3_BUCKET,
+            Bucket: images.name,
         };
         const filename = `${item.id}-${imageType}.${typeInfo.format}`;
         if (requestedFiles.includes(filename)) {
@@ -151,7 +149,7 @@ async function downloadFromId(item) {
 
 async function fileExistsInS3(filename) {
     const input = {
-        Bucket: process.env.S3_BUCKET,
+        Bucket: images.name,
         Key: filename,
     };
     try {
@@ -168,7 +166,7 @@ async function fileExistsInS3(filename) {
 
 export const getBucketContents = async (continuationToken = false) => {
     const input = {
-        Bucket: process.env.S3_BUCKET,
+        Bucket: images.name,
     };
 
     if (continuationToken) {
@@ -248,7 +246,7 @@ export async function addFileToBucket(localFilePath, fileName) {
         }
     }
     const uploadParams = {
-        Bucket: process.env.S3_BUCKET,
+        Bucket: images.name,
         Key: fileName,
         ContentType: contentType,
         Body: fs.readFileSync(localFilePath)
@@ -256,18 +254,18 @@ export async function addFileToBucket(localFilePath, fileName) {
     const fileExists = await fileExistsInS3(fileName);
     await s3.send(new PutObjectCommand(uploadParams));
     if (fileExists) {
-        await cloudflare.purgeCache(`https://${uploadParams.Bucket}/${uploadParams.Key}`);
+        await cloudflare.purgeCache(images.url(uploadParams.Key));
     }
     addToLocalBucket(fileName);
 }
 
 export async function deleteFromBucket(key) {
     const params = {
-        Bucket: process.env.S3_BUCKET,
+        Bucket: images.name,
         Key: key,
     };
     await s3.send(new DeleteObjectCommand(params));
-    await cloudflare.purgeCache(`https://${params.Bucket}/${params.Key}`);
+    await cloudflare.purgeCache(images.url(params.Key));
     removeFromLocalBucket(key);
 }
 
@@ -276,14 +274,14 @@ export async function copyFile(oldName, newName) {
         return Promise.reject(new Error(`Cannot copy ${oldName} to the same name`));
     }
     const params = {
-        Bucket: process.env.S3_BUCKET,
-        CopySource: `${process.env.S3_BUCKET}/${oldName}`,
+        Bucket: images.name,
+        CopySource: `${images.name}/${oldName}`,
         Key: newName,
     };
     const fileExists = await fileExistsInS3(newName);
     await s3.send((new CopyObjectCommand(params)));
     if (fileExists) {
-        await cloudflare.purgeCache(`https://${params.Bucket}/${params.Key}`);
+        await cloudflare.purgeCache(images.url(params.Key));
     }
     addToLocalBucket(newName);
 }

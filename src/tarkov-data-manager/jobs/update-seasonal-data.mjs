@@ -3,6 +3,7 @@ import sharp from 'sharp';
 import DataJob from '../modules/data-job.mjs';
 import tarkovData from '../modules/tarkov-data.mjs';
 import { getLocalBucketContents, uploadAnyImage } from '../modules/upload-s3.mjs';
+import cloudflare from '../modules/cloudflare.mjs';
 
 class UpdateSeasonalDataJob extends DataJob {
     constructor(options) {
@@ -69,7 +70,7 @@ class UpdateSeasonalDataJob extends DataJob {
 
     async getPerkImageLink(perk) {
         const s3FileName = `${perk.id}.webp`;
-        const s3ImageLink = `https://${process.env.S3_BUCKET}/${s3FileName}`;
+        const s3ImageLink = `https://${cloudflare.buckets.images.domain}/${s3FileName}`;
         if (this.s3Images.includes(s3FileName)) {
             return s3ImageLink;
         }

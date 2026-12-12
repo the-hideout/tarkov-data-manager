@@ -10,6 +10,7 @@ import { getLocalBucketContents } from '../modules/upload-s3.mjs';
 import presetData from '../modules/preset-data.mjs';
 import tarkovDevData from '../modules/tarkov-data-tarkov-dev.mjs';
 import { createAndUploadFromSource } from '../modules/image-create.mjs';
+import cloudflare from '../modules/cloudflare.mjs';
 
 class UpdateQuestsJob extends DataJob {
     constructor(options) {
@@ -538,7 +539,7 @@ class UpdateQuestsJob extends DataJob {
                 if (imageLink) {
                     quest.taskImageLink = imageLink;
                 } else {
-                    quest.taskImageLink = `https://${process.env.S3_BUCKET}/unknown-task.webp`;
+                    quest.taskImageLink = `https://${cloudflare.buckets.images.domain}/unknown-task.webp`;
                     missingImages.add(quest.id);
                 }
 
@@ -2333,7 +2334,7 @@ class UpdateQuestsJob extends DataJob {
 
     async getTaskImageLink(task) {
         const s3FileName = `${task.id}.webp`;
-        const s3ImageLink = `https://${process.env.S3_BUCKET}/${s3FileName}`;
+        const s3ImageLink = `https://${cloudflare.buckets.images.domain}/${s3FileName}`;
         if (this.s3Images.includes(s3FileName)) {
             return s3ImageLink;
         }

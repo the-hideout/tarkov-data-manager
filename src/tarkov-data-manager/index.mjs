@@ -24,6 +24,7 @@ import { createAndUploadFromSource, regenerateFromExisting } from './modules/ima
 import jobManager from './jobs/index.mjs';
 import presetData from './modules/preset-data.mjs';
 import tarkovDevData from './modules/tarkov-data-tarkov-dev.mjs';
+import cloudflare from './modules/cloudflare.mjs';
 
 vm.runInThisContext(fs.readFileSync(import.meta.dirname + '/public/common.js'));
 
@@ -1635,7 +1636,7 @@ app.get('/s3-bucket/get', async (req, res) => {
     for (const key of getLocalBucketContents()) {
         response.json.push({
             name: key,
-            link: `https://${process.env.S3_BUCKET}/${key}`,
+            link: `https://${cloudflare.buckets.images.domain}/${key}`,
         });
     }
     res.json(response);
