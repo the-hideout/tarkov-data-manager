@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import vm from 'node:vm';
 
 import express from 'express';
@@ -82,20 +83,68 @@ const users = {
     "admin": process.env.AUTH_PASSWORD
 };
 
-const SESSION_VERSION = '2';
+const SESSION_VERSION = '3';
 
+// cookie-session takes its cookie options at the top level (not nested under `cookie` like express-session)
 const sess = {
     secret: process.env.AUTH_SECRET,
-    resave: false,
-    saveUninitialized: false,
-    cookie: {}
+    httpOnly: true,
+    sameSite: 'strict',
+    maxAge: 1000 * 60 * 60 * 24 * 14, // 14 days
+    // in production, refuse to send the session cookie over plain http
+    secure: app.get('env') === 'production',
 };
-if (app.get('env') === 'production') {
-    app.set('trust proxy', 1);
-    sess.cookie.secure = true;
-}
 
+// needed so req.protocol reflects the proxy's X-Forwarded-Proto (required for secure cookies)
 app.set('trust proxy', true);
+
+const LOGIN_MAX_FAILURES = 5;
+const LOGIN_WINDOW_MS = 1000 * 60 * 15;
+const loginFailures = new Map();
+
+const getLoginClientKey = (req) => {
+    return req.headers['cf-connecting-ip'] || req.ip;
+};
+
+const isLoginRateLimited = (key) => {
+    const entry = loginFailures.get(key);
+    if (!entry) {
+        return false;
+    }
+    if (Date.now() - entry.first > LOGIN_WINDOW_MS) {
+        loginFailures.delete(key);
+        return false;
+    }
+    return entry.count >= LOGIN_MAX_FAILURES;
+};
+
+const recordLoginFailure = (key) => {
+    const entry = loginFailures.get(key);
+    if (!entry || Date.now() - entry.first > LOGIN_WINDOW_MS) {
+        loginFailures.set(key, {count: 1, first: Date.now()});
+        return;
+    }
+    entry.count++;
+};
+
+setInterval(() => {
+    const now = Date.now();
+    for (const [key, entry] of loginFailures) {
+        if (now - entry.first > LOGIN_WINDOW_MS) {
+            loginFailures.delete(key);
+        }
+    }
+}, LOGIN_WINDOW_MS).unref();
+
+const passwordsMatch = (expected, provided) => {
+    if (typeof expected !== 'string' || typeof provided !== 'string' || !expected) {
+        return false;
+    }
+    // hash to equal-length buffers so timingSafeEqual doesn't leak length
+    const a = crypto.createHash('sha256').update(expected).digest();
+    const b = crypto.createHash('sha256').update(provided).digest();
+    return crypto.timingSafeEqual(a, b);
+};
 
 //app.use(bodyParser.json());
 app.use(express.static('public'));
@@ -139,6 +188,8 @@ app.use(maybe((req, res, next) => {
                         } else {
                             location.reload();
                         }
+                    }).fail(function (xhr) {
+                        new M.Toast({text: xhr.responseJSON?.message || 'Login failed.'});
                     });
                 }
                 $(document).ready(function(){
@@ -165,10 +216,16 @@ function capitalizeFirstLetter(string) {
 
 app.post('/auth', async (req, res) => {
     const response = {success: false, message: 'Invalid username/password.'};
+    const clientKey = getLoginClientKey(req);
+    if (isLoginRateLimited(clientKey)) {
+        response.message = 'Too many failed login attempts. Try again later.';
+        return res.status(429).send(response);
+    }
     let username = req.body.username;
     let password = req.body.password;
     if (username && password) {
-        if (Object.hasOwn(users, username) && users[username] === password) {
+        if (Object.hasOwn(users, username) && passwordsMatch(users[username], password)) {
+            loginFailures.delete(clientKey);
             req.session.loggedin = true;
             req.session.username = username;
             req.session.sessionversion = SESSION_VERSION;
@@ -176,7 +233,15 @@ app.post('/auth', async (req, res) => {
             response.message = 'Login successful!';
         }
     }
+    if (!response.success) {
+        recordLoginFailure(clientKey);
+    }
     res.send(response);
+});
+
+app.get('/logout', (req, res) => {
+    req.session = null;
+    res.redirect('/');
 });
 
 const getHeader = (req, options) => {
@@ -234,6 +299,7 @@ const getHeader = (req, options) => {
                         <li class="${req.url === '/s3-bucket' ? 'active' : ''}"><a href="/s3-bucket">S3 Bucket</a></li>
                         <li class="${req.url === '/wipes' ? 'active' : ''}"><a href="/wipes">Wipes</a></li>
                         <li class="${req.url === '/presets' ? 'active' : ''}"><a href="/presets">Presets</a></li>
+                        <li><a href="/logout">Logout</a></li>
                         <!--li class="${req.url === '/trader-prices' ? 'active' : ''}"><a href="/trader-prices">Trader Prices</a></li-->
                     </ul>
                 </div>
@@ -248,6 +314,7 @@ const getHeader = (req, options) => {
                 <li class="${req.url === '/s3-bucket' ? 'active' : ''}"><a href="/s3-bucket">S3 Bucket</a></li>
                 <li class="${req.url === '/wipes' ? 'active' : ''}"><a href="/wipes">Wipes</a></li>
                 <li class="${req.url === '/presets' ? 'active' : ''}"><a href="/presets">Presets</a></li>
+                <li><a href="/logout">Logout</a></li>
                 <!--li class="${req.url === '/trader-prices' ? 'active' : ''}"><a href="/trader-prices">Trader Prices</a></li-->
             </ul>
             <div class="container">
