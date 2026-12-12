@@ -105,7 +105,10 @@ $(document).ready( function () {
         autoWidth: false,
         drawCallback: (settings) => {
             try {
-                M.AutoInit($('table.main.dataTable tbody')[0]);
+                // only init tooltips that aren't already initialized; re-initializing destroys
+                // the existing tooltip element along with its data-tooltip-id content
+                const tooltips = $('table.main.dataTable tbody .tooltipped').toArray().filter(el => !M.Tooltip.getInstance(el));
+                M.Tooltip.init(tooltips);
             } catch (error) {
                 console.error('Error initializing materializecss', error);
             }
@@ -246,6 +249,13 @@ $(document).ready( function () {
         }
     });
 
+    // destroy tooltips for rows about to be replaced so their elements don't linger in the body
+    table.on('preXhr.dt', () => {
+        $(table.rows().nodes()).find('.tooltipped').each((index, el) => {
+            M.Tooltip.getInstance(el)?.destroy();
+        });
+    });
+
     $('#modal-delete-confirm .delete-confirm').click(event => {
         const presetId = $('#modal-delete-confirm .delete-confirm').data('id');
         $.ajax({
@@ -288,14 +298,15 @@ $(document).ready( function () {
             dataType: 'json'
         }).done(function (data) {
             new M.Toast({text: data.message});
-            if (data.errors.length > 0) {
-                for (let i = 0; i < data.errors.length; i++) {
-                    new M.Toast({text: data.errors[i]});
-                }
-                return;
+            for (const error of data.errors) {
+                new M.Toast({text: error});
             }
+            // errors may come from image regeneration after the preset was already updated,
+            // so close and refresh regardless
             M.Modal.getInstance(document.getElementById('modal-edit-preset')).close();
             table.ajax.reload();
+        }).fail(function (jqXHR, textStatus, errorThrown) {
+            new M.Toast({text: `Error saving preset: ${errorThrown || textStatus}`});
         });
     });
 
