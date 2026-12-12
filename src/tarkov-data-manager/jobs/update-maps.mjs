@@ -8,6 +8,7 @@ import tarkovData from '../modules/tarkov-data.mjs';
 import s3 from '../modules/upload-s3.mjs';
 import npcImageMaker from '../modules/npc-image-maker.mjs';
 import presetData from '../modules/preset-data.mjs';
+import cloudflare from '../modules/cloudflare.mjs';
 
 const enableMaps = [
     '55f2d3fd4bdc2d5f408b4567', // Factory
@@ -1024,8 +1025,8 @@ class UpdateMapsJob extends DataJob {
             id: bossKey,
             name: this.addMobTranslation(bossKey),
             normalizedName: this.normalizeName(this.getTranslation(bossKey, 'en')),
-            imagePortraitLink: `https://${process.env.S3_BUCKET}/unknown-npc-portrait.webp`,
-            imagePosterLink: `https://${process.env.S3_BUCKET}/unknown-npc-poster.webp`,
+            imagePortraitLink: `https://${cloudflare.buckets.images.domain}/unknown-npc-portrait.webp`,
+            imagePosterLink: `https://${cloudflare.buckets.images.domain}/unknown-npc-poster.webp`,
             equipment: [],
             items: [],
         };
@@ -1045,7 +1046,7 @@ class UpdateMapsJob extends DataJob {
                 }
                 const fileName = `${bossInfo.normalizedName}-${imageSize.toLowerCase()}.${ext}`;
                 if (this.s3Images.includes(fileName)) {
-                    bossInfo[`image${imageSize}Link`] = `https://${process.env.S3_BUCKET}/${fileName}`;
+                    bossInfo[`image${imageSize}Link`] = `https://${cloudflare.buckets.images.domain}/${fileName}`;
                     found = true;
                     break;
                 }
