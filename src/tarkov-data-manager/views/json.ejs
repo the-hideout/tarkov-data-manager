@@ -1,0 +1,49 @@
+<%- include('partials/header', { include: ['datatables'] }) %>
+<script src="/ansi_up.js"></script>
+<script src="/json.js"></script>
+<div class="row">
+    <div class="col s12">
+        <div>
+            <form class="col s12 post-url json-upload id" data-attribute="action" method="post" action="">
+                <span>Upload: </span><input id="json-upload" class="single-upload" type="file" name="file" />
+                <a href="#" class="waves-effect waves-light btn filled json-upload tooltipped" data-tooltip="Upload"><i class="material-icons">file_upload</i></a>
+            </form>
+        </div>
+        <div>
+<% jsonDirs.forEach((dir, index) => { -%>
+            <label>
+                <input name="json-dir" type="radio" id="dir-<%= dir %>" value="<%= dir %>"<%= index === 0 ? ' checked' : '' %> />
+                <span><%= dir %></span>
+            </label>
+<% }) -%>
+        </div>
+        <table class="highlight main">
+            <thead>
+                <tr>
+                    <th>
+                        File
+                    </th>
+                    <th>
+                        Size (kb)
+                    </th>
+                    <th>
+                        Modified
+                    </th>
+                </tr>
+            </thead>
+            <tbody>
+            </tbody>
+        </table>
+    </div>
+</div>
+<div id="modal-delete-confirm" class="modal">
+    <div class="modal-content">
+        <h4>Confirm Delete</h4>
+        <div>Are you sure you want to delete <span class="modal-delete-confirm-file"></span>?</div>
+    </div>
+    <div class="modal-footer">
+        <a href="#!" class="modal-close waves-effect waves-green btn-flat delete-confirm">Yes</a>
+        <a href="#!" class="modal-close waves-effect waves-green btn-flat delete-cancel">No</a>
+    </div>
+</div>
+<%- include('partials/footer') %>

@@ -1,0 +1,175 @@
+<%- include('partials/header', { include: ['datatables'] }) %>
+<script>
+    const WS_PASSWORD = <%- wsPasswordJson %>;
+    const userFlags = <%- userFlagsJson %>;
+</script>
+<script src="/ansi_up.js"></script>
+<script src="/scanners.js"></script>
+<div class="row">
+    <div class="col s12">
+        <ul class="tabs">
+            <li class="tab col s4"><a href="#activescanners" class="active">Active Scanners</a></li>
+            <li class="tab col s4"><a href="#scannerusers">Scanner Users</a></li>
+        </ul>
+    </div>
+    <div id="activescanners" class="col s12">
+        <div class="scanners-wrapper row">
+        </div>
+    </div>
+    <div id="scannerusers" class="col s12">
+        <div class="scanner-userss-wrapper">
+            <a href="#" class="waves-effect waves-light btn filled add-user tooltipped" data-tooltip="Add API user"><i class="material-icons">person_add</i></a>
+            <table class="highlight main">
+                <thead>
+                    <tr>
+                        <th>
+                            Username
+                        </th>
+                        <th>
+                            Password
+                        </th>
+                        <th>
+                            Scanners
+                        </th>
+                        <th>
+                            Flags
+                        </th>
+                        <th>
+                            Disabled
+                        </th>
+                    </tr>
+                </thead>
+                <tbody>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+<div id="modal-restart-confirm" class="modal">
+    <div class="modal-content">
+        <h4>Confirm Restart</h4>
+        <div>Are you sure you want to restart <span class="modal-restart-confirm-scanner-name"></span>?</div>
+    </div>
+    <div class="modal-footer">
+        <a href="#!" class="modal-close waves-effect waves-green btn-flat restart-confirm">Yes</a>
+        <a href="#!" class="modal-close waves-effect waves-green btn-flat restart-cancel">No</a>
+    </div>
+</div>
+<div id="modal-shutdown-confirm" class="modal">
+    <div class="modal-content">
+        <h4>Confirm Shutdown</h4>
+        <div>Are you sure you want to shutdown <span class="modal-shutdown-confirm-scanner-name"></span>?</div>
+    </div>
+    <div class="modal-footer">
+        <a href="#!" class="modal-close waves-effect waves-green btn-flat shutdown-confirm">Yes</a>
+        <a href="#!" class="modal-close waves-effect waves-green btn-flat shutdown-cancel">No</a>
+    </div>
+</div>
+<div id="modal-trader-scan-day" class="modal">
+    <div class="modal-content">
+        <h4>Set Trader Scan Day</h4>
+        <div>Select the day you want <span class="modal-trader-scan-day-scanner-name"></span> to scan trader prices.</div>
+        <select class="trader-scan-day">
+            <option value="false">Disable</option>
+            <option value="0">Sunday</option>
+            <option value="1">Monday</option>
+            <option value="2">Tuesday</option>
+            <option value="3">Wednesday</option>
+            <option value="4">Thursday</option>
+            <option value="5">Friday</option>
+            <option value="6">Saturday</option>
+        </select>
+    </div>
+    <div class="modal-footer">
+        <a href="#!" class="modal-close waves-effect waves-green btn-flat trader-scan-day-confirm">Save</a>
+        <a href="#!" class="modal-close waves-effect waves-green btn-flat trader-scan-day-cancel">Cancel</a>
+    </div>
+</div>
+<div id="modal-click" class="modal">
+    <div class="modal-content">
+        <h4 class="scanner-click-name">Click Point on Screen</h4>
+        <div>Click the screen position you want to click.</div>
+        <div><img src="" class="scanner-last-screenshot" style="max-width: 100%" /></div>
+        <div class="row">
+            <div class="input-field col s3">
+                <input id="click-x" type="number" value="0" class="validate click-x" />
+                <label for="click-x">Pixels from left</label>
+            </div>
+            <div class="input-field col s3">
+                <input id="click-y" type="number" value="0" class="validate click-y" />
+                <label for="click-y">Pixels from top</label>
+            </div>
+            <div class="col s2 offset-s4">
+                <a href="#!" class="waves-effect waves-green btn refresh-screenshot">
+                    <i class="material-icons">refresh</i>
+                </a>
+            </div>
+        </div>
+    </div>
+    <div class="modal-footer">
+        <a href="#!" class="waves-effect waves-green btn-flat do-click">Click</a>
+        <a href="#!" class="modal-close waves-effect waves-green btn-flat do-click">Click & Close</a>
+        <a href="#!" class="modal-close waves-effect waves-green btn-flat click-cancel">Cancel</a>
+    </div>
+</div>
+<div id="modal-edit-user" class="modal modal-fixed-footer">
+    <div class="modal-content">
+        <div class="row">
+            <form class="col s12 post-url" method="post" action="">
+                <input id="user_id" name="user_id" class="user_id" type="hidden">
+                <div class="row">
+                    <div class="input-field s12">
+                        <input value="" id="username" type="text" class="validate username" name="username" placeholder=" ">
+                        <label for="username">Username</label>
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="input-field s12">
+                        <input value="" id="password" type="text" class="validate password" name="password" placeholder=" ">
+                        <label for="password">Password</label>
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="input-field s2">
+                        <input value="" id="max_scanners" type="text" class="validate max_scanners" name="max_scanners" placeholder=" ">
+                        <label for="max_scanners">Max Scanners</label>
+                    </div>
+                </div>
+                <div class="row">
+                    <label for="user_disabled">
+                        <input type="checkbox" class="user_disabled" id="user_disabled" name="user_disabled" value="1"/>
+                        <span>disabled</span>
+                    </label>
+                </div>
+            </form>
+        </div>
+    </div>
+    <div class="modal-footer">
+        <a href="#!" class="waves-effect waves-green btn edit-user-save">Save</a>
+        <a href="#!" class="modal-close waves-effect waves-green btn-flat edit-user-cancel">Cancel</a>
+    </div>
+</div>
+<div id="modal-edit-scanner" class="modal modal-fixed-footer">
+    <div class="modal-content">
+        <h4 class="scanner-name"></h4>
+        <div class="row">
+            <form class="col s12 post-url" method="post" action="">
+                <input id="scanner_id" name="scanner_id" class="scanner_id" type="hidden">
+                <div class="row">
+<% for (const flag of scannerFlags) { -%>
+                    <div class="col s12 l6 xl4 xxl3">
+                        <label for="scanner-flag-<%= flag.name %>">
+                            <input type="checkbox" class="scanner-flag" id="scanner-flag-<%= flag.name %>" value="<%= flag.value %>" />
+                            <span><%= flag.label %></span>
+                        </label>
+                    </div>
+<% } -%>
+                </div>
+            </form>
+        </div>
+    </div>
+    <div class="modal-footer">
+        <a href="#!" class="modal-close waves-effect waves-green btn-flat edit-scanner-cancel">Close</a>
+    </div>
+</div>
+<%- include('partials/footer') %>

@@ -1,0 +1,46 @@
+<%- include('partials/header', { include: ['datatables'] }) %>
+<script src="/webhooks.js"></script>
+<div class="row">
+    <div class="col s12">
+        <a href="#" class="waves-effect waves-light btn filled add-webhook tooltipped" data-tooltip="Add webhook"><i class="material-icons">add</i></a>
+        <table class="highlight main">
+            <thead>
+                <tr>
+                    <th>
+                        Webhook
+                    </th>
+                    <th>
+                        URL
+                    </th>
+                </tr>
+            </thead>
+            <tbody>
+            </tbody>
+        </table>
+    </div>
+</div>
+<div id="modal-edit-webhook" class="modal modal-fixed-footer">
+    <div class="modal-content">
+        <div class="row">
+            <form class="col s12 post-url" method="post" action="">
+                <div class="row">
+                    <div class="input-field s12">
+                        <input value="" id="name" type="text" class="validate name" name="name" placeholder=" ">
+                        <label for="name">Name</label>
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="input-field s12">
+                        <input value="" id="url" type="text" class="validate url" name="url" placeholder=" ">
+                        <label for="url">Discord Webhook URL</label>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+    <div class="modal-footer">
+        <a href="#!" class="waves-effect waves-green btn edit-webhook-save">Save</a>
+        <a href="#!" class="modal-close waves-effect waves-green btn-flat edit-webhook-cancel">Cancel</a>
+    </div>
+</div>
+<%- include('partials/footer') %>

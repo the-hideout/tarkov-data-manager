@@ -1,0 +1,79 @@
+<%- include('partials/header', { include: ['datatables'] }) %>
+<script src="/ansi_up.js"></script>
+<script src="/s3-bucket.js"></script>
+<div class="row">
+    <div class="col s12">
+        <div>
+            <form class="col s12 post-url file-upload id" data-attribute="action" method="post" action="">
+                <span>Path: </span><input id="file-path" class="validate path" type="text" name="path" value="" style="width: auto;"/>
+                <span>Upload: </span><input id="file-upload" class="single-upload" type="file" name="file" multiple="multiple"/>
+                <a href="#" class="waves-effect waves-light btn filled file-upload tooltipped" data-tooltip="Upload"><i class="material-icons">file_upload</i></a>
+            </form>
+        </div>
+        <table class="highlight main">
+            <thead>
+                <tr>
+                    <th>
+                        File
+                    </th>
+                    <th>
+                        Image
+                    </th>
+                </tr>
+            </thead>
+            <tbody>
+            </tbody>
+        </table>
+    </div>
+</div>
+<div id="modal-delete-confirm" class="modal">
+    <div class="modal-content">
+        <h4>Confirm Delete</h4>
+        <div>Are you sure you want to delete <span class="modal-delete-confirm-file"></span>?</div>
+    </div>
+    <div class="modal-footer">
+        <a href="#!" class="modal-close waves-effect waves-green btn-flat delete-confirm">Yes</a>
+        <a href="#!" class="modal-close waves-effect waves-green btn-flat delete-cancel">No</a>
+    </div>
+</div>
+<div id="modal-rename-confirm" class="modal">
+    <div class="modal-content">
+        <h4>Rename <span class="filename"></span></h4>
+        <div class="row">
+            <form class="col s12" method="put" action="">
+                <div class="row">
+                    <div class="input-field col s12">
+                        <input value="" type="text" class="validate new-file-name" name="new-file-name" placeholder=" ">
+                        <label for="new-file-name">New Name</label>
+                    </div>
+                </div>
+                <input type="hidden" name="old-file-name" class="old-file-name"/>
+            </form>
+        </div>
+    </div>
+    <div class="modal-footer">
+        <a href="#!" class="modal-close waves-effect waves-green btn-flat rename-confirm">Rename</a>
+        <a href="#!" class="modal-close waves-effect waves-green btn-flat rename-cancel">Cancel</a>
+    </div>
+</div>
+<div id="modal-copy-confirm" class="modal">
+    <div class="modal-content">
+        <h4>Copy <span class="filename"></span></h4>
+        <div class="row">
+            <form class="col s12" method="post" action="">
+                <div class="row">
+                    <div class="input-field col s12">
+                        <input value="" type="text" class="validate new-file-name" name="new-file-name" placeholder=" ">
+                        <label for="new-file-name">New Name</label>
+                    </div>
+                </div>
+                <input type="hidden" name="old-file-name" class="old-file-name"/>
+            </form>
+        </div>
+    </div>
+    <div class="modal-footer">
+        <a href="#!" class="modal-close waves-effect waves-green btn-flat copy-confirm">Copy</a>
+        <a href="#!" class="modal-close waves-effect waves-green btn-flat copy-cancel">Cancel</a>
+    </div>
+</div>
+<%- include('partials/footer') %>

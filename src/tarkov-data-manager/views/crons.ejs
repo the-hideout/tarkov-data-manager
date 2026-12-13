@@ -1,0 +1,83 @@
+<%- include('partials/header', { include: ['datatables'] }) %>
+<script src="/ansi_up.js"></script>
+<script src="/crons.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/cronstrue/2.11.0/cronstrue.min.js"></script>
+<div class="row">
+    <div class="col s12">
+        <div>
+            Note: Jobs are scheduled in UTC. Your local time is <span class="timeoffset"></span> hours UTC.
+        </div>
+<% if (runningJobs.length > 0) { -%>
+        <div>
+            <div>Jobs currently running:</div>
+            <ul>
+<% for (const job of runningJobs) { -%>
+                <li><%= job.name %>: Started <%= job.started %></li>
+<% } -%>
+            </ul>
+        </div>
+<% } -%>
+<% if (usedConnections > 0) { -%>
+        <div>DB connections in use: <%= usedConnections %></div>
+<% } -%>
+        <table class="highlight main">
+            <thead>
+                <tr>
+                    <th>
+                        Job
+                    </th>
+                    <th>
+                        Schedule
+                    </th>
+                    <th>
+                        Last Run
+                    </th>
+                    <th>
+                        Next Run
+                    </th>
+                </tr>
+            </thead>
+            <tbody>
+            </tbody>
+        </table>
+    </div>
+</div>
+<div id="modal-view-cron-log" class="modal modal-fixed-footer">
+    <div class="modal-content">
+        <h4></h4>
+        <div class="row">
+            <div class="log-messages s12" style="height:400px;"></div>
+        </div>
+    </div>
+    <div class="modal-footer">
+        <a href="#!" class="modal-close waves-effect waves-green btn-flat">Close</a>
+    </div>
+</div>
+<div id="modal-edit-cron" class="modal modal-fixed-footer">
+    <div class="modal-content">
+        <h4></h4>
+        <div>
+            Note: Jobs are scheduled in UTC. Your local time is <span class="timeoffset"></span> hours UTC.
+        </div>
+        <div class="row">
+            <form class="col s12 post-url" method="post" action="/crons/set">
+                <div class="row">
+                    <div class="input-field s12">
+                        <input value="" id="schedule" type="text" class="validate schedule" name="schedule" placeholder=" ">
+                        <label for="schedule">Schedule</label>
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="cronstrue col s12">
+                    </div>
+                </div>
+                <input value="" id="jobName" type="hidden" name="jobName" class="jobName">
+            </form>
+        </div>
+    </div>
+    <div class="modal-footer">
+        <a href="#!" class="waves-effect waves-green btn edit-cron-save">Save</a>
+        <a href="#!" class="modal-close waves-effect waves-green btn-flat">Close</a>
+    </div>
+</div>
+<%- include('partials/footer') %>

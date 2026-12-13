@@ -1,0 +1,66 @@
+<%
+    const jsLibrary = {
+        datatables: 'https://cdn.datatables.net/2.1.8/js/dataTables.js',
+    };
+    const cssLibrary = {
+        datatables: 'https://cdn.datatables.net/2.1.8/css/dataTables.dataTables.css',
+    };
+    const libraries = [].concat(locals.include ?? []);
+    const navItems = [
+        { path: '/scanners', label: 'Scanners' },
+        { path: '/items', label: 'Items' },
+        { path: '/webhooks', label: 'Webhooks' },
+        { path: '/crons', label: 'Crons' },
+        { path: '/json', label: 'JSON' },
+        { path: '/s3-bucket', label: 'S3 Bucket' },
+        { path: '/wipes', label: 'Wipes' },
+        { path: '/presets', label: 'Presets' },
+    ];
+    const activeClass = (navPath) => locals.currentPath === navPath ? 'active' : '';
+-%>
+<!DOCTYPE html>
+<html>
+    <head>
+        <title>Tarkov Data Manager</title>
+        <!-- Compiled and minified CSS -->
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@materializecss/materialize@2.1.1/dist/css/materialize.min.css">
+<% for (const lib of libraries) { if (cssLibrary[lib]) { -%>
+        <link rel="stylesheet" href="<%= cssLibrary[lib] %>">
+<% } } -%>
+
+        <!-- Compiled and minified JavaScript -->
+        <script src="https://code.jquery.com/jquery-3.5.1.min.js"></script>
+        <script src="/common.js"></script>
+<% for (const lib of libraries) { if (jsLibrary[lib]) { -%>
+        <script src="<%= jsLibrary[lib] %>"></script>
+<% } } -%>
+        <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+        <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+        <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+        <link rel="manifest" href="/site.webmanifest">
+        <meta name="msapplication-TileColor" content="#da532c">
+        <meta name="theme-color" content="#ffffff">
+        <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+        <link rel="stylesheet" href="/index.css" />
+    </head>
+    <body>
+        <nav>
+            <div class="nav-wrapper blue">
+                <a href="/" class="brand-logo right"><i class="material-icons">query_stats</i>Tarkov Data Manager</a>
+                <a href="#" data-target="mobile-menu" class="sidenav-trigger"><i class="material-icons">menu</i></a>
+                <ul id="nav-main" class="hide-on-med-and-down">
+<% for (const item of navItems) { -%>
+                    <li class="<%= activeClass(item.path) %>"><a href="<%= item.path %>"><%= item.label %></a></li>
+<% } -%>
+                    <li><a href="/logout">Logout</a></li>
+                </ul>
+            </div>
+        </nav>
+        <ul class="sidenav" id="mobile-menu">
+            <li class="<%= activeClass('/') %>"><a href="/">Home</a></li>
+<% for (const item of navItems) { -%>
+            <li class="<%= activeClass(item.path) %>"><a href="<%= item.path %>"><%= item.label %></a></li>
+<% } -%>
+            <li><a href="/logout">Logout</a></li>
+        </ul>
+        <div class="container">
