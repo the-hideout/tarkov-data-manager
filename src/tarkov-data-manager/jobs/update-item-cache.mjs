@@ -92,7 +92,6 @@ class UpdateItemCacheJob extends DataJob {
         });
         
         this.logger.log('Processing items...');
-        let itemImageDownloadErrorCount = 0;
         for (const [key, value] of this.itemMap.entries()) {
             if (value.types.includes('disabled') || value.types.includes('quest')){
                 continue;
