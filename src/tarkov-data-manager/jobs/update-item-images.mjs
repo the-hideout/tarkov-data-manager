@@ -21,6 +21,9 @@ class UpdateItemImagesJob extends DataJob {
             if (item.image_8x_link) {
                 continue;
             }
+            if (item.types.includes('disabled')) {
+                continue;
+            }
             numberOfMissingImages++;
             promises.push(this.getItemImage(item));
         }
