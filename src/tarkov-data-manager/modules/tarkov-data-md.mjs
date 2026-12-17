@@ -1,11 +1,4 @@
-import fs from 'node:fs';
-import path from 'node:path';
-
-import filenamify from 'filenamify';
-
 import dataOptions from './data-options.mjs';
-import gameModes, { getGameMode } from './game-modes.mjs';
-import sleep from './sleep.js';
 import ApiClient from './api-client.mjs';
 
 const defaultOptions = dataOptions.default;
