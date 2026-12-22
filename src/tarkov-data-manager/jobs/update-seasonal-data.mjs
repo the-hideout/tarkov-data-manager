@@ -21,12 +21,16 @@ class UpdateSeasonalDataJob extends DataJob {
             name: this.addTranslation(`${season.id} name`),
             start: season.startTs * 1000,
             end: season.endTs * 1000,
+            image: null,
             perks: {
                 common: [],
                 personal: [],
             },
         };
         this.s3Images = getLocalBucketContents();
+        if (this.s3Images.includes(`${season.id}-poster.webp`)) {
+            apiData.image = `https://${cloudflare.buckets.images.domain}/${season.id}-poster.webp`;
+        }
         this.imageActions = [];
         for (const perkType in apiData.perks) {
             for (const perk of perks[perkType]) {
