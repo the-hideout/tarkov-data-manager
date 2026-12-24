@@ -226,7 +226,7 @@ class UpdateMapsJob extends DataJob {
                         categories.push('sniper');
                     }
                     let zoneName = spawn.BotZoneName;
-                    if (mapDetails) {
+                    if (mapDetails && !zoneName) {
                         for (const point of mapDetails.spawns) {
                             if (point.core === spawn.CorePointId) {
                                 zoneName = point.zone;
