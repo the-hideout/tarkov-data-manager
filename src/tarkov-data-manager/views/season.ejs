@@ -1,0 +1,25 @@
+<%- include('partials/header') %>
+<script src="/season.js"></script>
+<div class="row">
+    <div class="col s12">
+        <h4>Season</h4>
+<% if (error) { -%>
+        <div class="red-text">Error loading season data: <%= error %></div>
+<% } else { -%>
+        <h5><%= season.name %></h5>
+        <div class="grey-text">ID: <%= season.id %></div>
+<% if (season.imageLink) { -%>
+        <div class="season-poster">
+            <img src="<%= season.imageLink %>" alt="<%= season.name %>" style="max-width: 100%;">
+        </div>
+<% } else { -%>
+        <p>No poster image found (<%= season.posterFileName %>). Upload one below.</p>
+        <form class="season-poster-upload" method="post" action="/season/poster">
+            <span>Upload: </span><input id="poster-upload" type="file" name="file" accept="image/*"/>
+            <a href="#" class="waves-effect waves-light btn filled poster-upload tooltipped" data-tooltip="Upload"><i class="material-icons">file_upload</i></a>
+        </form>
+<% } -%>
+<% } -%>
+    </div>
+</div>
+<%- include('partials/footer') %>

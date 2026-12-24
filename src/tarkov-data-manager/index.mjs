@@ -19,6 +19,7 @@ import jsonRouter from './routes/json.mjs';
 import s3BucketRouter from './routes/s3-bucket.mjs';
 import scannersRouter from './routes/scanners.mjs';
 import itemsRouter from './routes/items.mjs';
+import seasonRouter from './routes/season.mjs';
 
 const app = express();
 const port = process.env.PORT || 4000;
@@ -206,6 +207,8 @@ app.use('/s3-bucket', s3BucketRouter);
 app.use('/wipes', wipesRouter);
 
 app.use('/presets', presetsRouter);
+
+app.use('/season', seasonRouter);
 
 app.all('/api/scanner/:resource', async (req, res) => {
     scannerHttpApi.request(req, res, req.params.resource);
