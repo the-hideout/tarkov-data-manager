@@ -113,6 +113,10 @@ router.post('/:dir', async (req, res) => {
                     finish(files);
                     return reject(new Error(`File name must end in .json`));
                 }
+                if (!/^[A-Za-z0-9_.-]+$/.test(fileName) || fileName.startsWith('.')) {
+                    finish(files);
+                    return reject(new Error('File names can only contain letters, numbers, dots (.), dashes (-) and underscores (_)'));
+                }
                 fs.renameSync(file.filepath, `./${dir}/${fileName}`);
                 files.file = files.file.filter(f => f !== file);
                 response.message = `${fileName} uploaded`;

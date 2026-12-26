@@ -10,11 +10,15 @@ $(document).ready( function () {
             data: 'name',
             render: (data, type, jsonFile) => {
                 if (type === 'display') {
+                    // file names can come from scanner submissions; never insert them unescaped
+                    const name = escapeHtml(data);
+                    const dir = encodeURIComponent($('input[name="json-dir"]:checked').val());
+                    const downloadUrl = escapeHtml(`/json/${dir}/${encodeURIComponent(data)}`);
                     return `
-                        <div><b>${data}</b></div>
+                        <div><b>${name}</b></div>
                         <div>
-                            <a href="/json/${$('input[name="json-dir"]:checked').val()}/${data}" class="waves-effect waves-light btn-small filled download-json tooltipped" data-tooltip="Download" data-file="${data}"><i class="material-icons">file_download</i></a>
-                            <a href="#" class="waves-effect waves-light btn-small tonal delete-json tooltipped" data-tooltip="Delete" data-file="${data}"><i class="material-icons">delete</i></a>
+                            <a href="${downloadUrl}" class="waves-effect waves-light btn-small filled download-json tooltipped" data-tooltip="Download" data-file="${name}"><i class="material-icons">file_download</i></a>
+                            <a href="#" class="waves-effect waves-light btn-small tonal delete-json tooltipped" data-tooltip="Delete" data-file="${name}"><i class="material-icons">delete</i></a>
                         </div>
                     `;
                 }
@@ -82,7 +86,7 @@ $(document).ready( function () {
         $.ajax({
             method: 'DELETE',
             dataType: "json",
-            url: `/json/${dir}/${fileName}`
+            url: `/json/${encodeURIComponent(dir)}/${encodeURIComponent(fileName)}`
         }).done(function (data) {
             new M.Toast({text: data.message});
             if (data.errors.length > 0) {

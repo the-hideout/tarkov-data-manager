@@ -62,3 +62,13 @@ async function postData(url = '', data = {}) {
 
     return response.json(); // parses JSON response into native JavaScript objects
 }
+
+// escape a value for safe insertion into HTML text or a quoted attribute
+const escapeHtml = (value) => {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+};
