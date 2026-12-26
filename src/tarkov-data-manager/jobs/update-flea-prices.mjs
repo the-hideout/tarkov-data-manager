@@ -1,6 +1,5 @@
 import DataJob from '../modules/data-job.mjs';
 import spApi from '../modules/tarkov-data-sp.mjs';
-import db from '../modules/db-connection.mjs';
 import remoteData from '../modules/remote-data.mjs';
 import scannerApi from '../modules/scanner-api.mjs';
 import gameModes from '../modules/game-modes.mjs';
@@ -31,6 +30,7 @@ class UpdateFleaPricesJob extends DataJob {
             const [
                 latestPrices,
                 lastPrices,
+                currencies,
                 items,
                 scannerOptions,
             ] = await Promise.all([
@@ -44,35 +44,39 @@ class UpdateFleaPricesJob extends DataJob {
                     this.failedLastRun[gameMode].add(`flea-data-${gameMode}`);
                     return [];
                 }),
-                db.query(`
+                this.query(`
                     SELECT
                         a.item_id,
                         a.price_min as price,
                         a.price_avg as avg,
                         timestamp,
-                        a.game_mode
+                        a.game_mode,
+                        a.currency_id
                     FROM
                         price_historical a
                     INNER JOIN (
                         SELECT
                             MAX(timestamp) AS max_timestamp,
                             item_id,
-                            game_mode
+                            game_mode,
+                            currency_id
                         FROM 
                             price_historical
                         WHERE
                             game_mode=?
                         GROUP BY
-                            item_id, game_mode
+                            item_id, game_mode, currency_id
                     ) b
                     ON
-                        a.item_id = b.item_id AND a.timestamp = b.max_timestamp AND a.game_mode = b.game_mode
+                        a.item_id = b.item_id AND a.timestamp = b.max_timestamp AND a.game_mode = b.game_mode AND a.currency_id = b.currency_id
                 `, [gameModeInfo.value]).then(results => {
                     return results.reduce((all, current) => {
-                        all[current.item_id] = current;
+                        all[current.item_id] ??= {};
+                        all[current.item_id][current.currency_id] = current;
                         return all;
                     }, {});
                 }),
+                this.query(`SELECT * FROM currencies`),
                 remoteData.get(),
                 scannerApi.getUsers().then(users => {
                     const user = users[scannerUserName];
@@ -104,86 +108,94 @@ class UpdateFleaPricesJob extends DataJob {
                     // we don't have this item
                     continue;
                 }
-                const lastPrice = lastPrices[itemPrice.tarkovId];
                 const options = {
                     ...scannerOptions,
                     itemId: item.id,
                     itemPrices: [],
                 };
-                const lastPriceTimestamp = Math.max(
-                    lastPrice?.timestamp?.getTime() ?? 0,
-                    item.lastScan?.getTime() ?? 0,
-                );
-                const lastPriceDate = new Date(lastPriceTimestamp);
-                const latestPriceDate = new Date(itemPrice.latestPriceSample.sampleTimeEpoch * 1000);
-                if (lastPriceDate < latestPriceDate) {
-                    let minPrice = itemPrice.latestPriceSample.minPrice;
-                    let listingCount = itemPrice.latestPriceSample.listingCount;
-                    const latestSupplyPressure = structuredClone(itemPrice.latestPriceSample.latestSupplyPressure);
-                    // we need to add preset prices back into the base weapon
-                    const presets = item.types.includes('gun') ? this.presets[item.id] ?? [] : [];
-                    for (const preset of presets) {
-                        const presetPrice = latestPrices.find(p => p.tarkovId === preset.id);
-                        if (!presetPrice) {
-                            continue;
-                        }
-                        // there are prices for this preset
-                        if (!presetPrice.latestPriceSample.minPrice) {
-                            continue;
-                        }
-                        // there is a minimum price
-                        if (presetPrice.latestPriceSample.minPrice < minPrice) {
-                            minPrice = presetPrice.latestPriceSample.minPrice;
-                            // update minimum price
-                        }
-                        listingCount += presetPrice.latestPriceSample.listingCount;
-                        for (const scan of presetPrice.latestPriceSample.latestSupplyPressure) {
-                            const existingScan = latestSupplyPressure.find(s => s.price === scan.price);
-                            if (existingScan) {
-                                existingScan.offers.push(...scan.offers);
-                            } else {
-                                latestSupplyPressure.push(scan);
+                for (const currency of currencies) {
+                    let currencyPriceCount = 0;
+                    const lastPrice = lastPrices[itemPrice.tarkovId][currency.id];
+                    const lastPriceTimestamp = Math.max(
+                        lastPrice?.timestamp?.getTime() ?? 0,
+                        item.lastScan?.getTime() ?? 0,
+                    );
+                    const lastPriceDate = new Date(lastPriceTimestamp);
+                    const latestPriceDate = new Date(itemPrice[currency.short_name].latestPriceSample.sampleTimeEpoch * 1000);
+                    if (lastPriceDate < latestPriceDate) {
+                        let minPrice = itemPrice[currency.short_name].latestPriceSample.minPrice;
+                        options.offerCount ??= {};
+                        options.offerCount[currency.id] = itemPrice[currency.short_name].latestPriceSample.listingCount;
+                        const latestSupplyPressure = structuredClone(itemPriceitemPrice[currency.short_name].latestPriceSample.latestSupplyPressure);
+                        // we need to add preset prices back into the base weapon
+                        const presets = item.types.includes('gun') ? this.presets[item.id] ?? [] : [];
+                        for (const preset of presets) {
+                            const presetPrice = latestPrices.find(p => p.tarkovId === preset.id);
+                            if (!presetPrice) {
+                                continue;
+                            }
+                            // there are prices for this preset
+                            if (!presetPrice.latestPriceSample.minPrice) {
+                                continue;
+                            }
+                            // there is a minimum price
+                            if (presetPrice.latestPriceSample.minPrice < minPrice) {
+                                minPrice = presetPrice.latestPriceSample.minPrice;
+                                // update minimum price
+                            }
+                            options.offerCount[currency.id] += presetPrice.latestPriceSample.listingCount;
+                            for (const scan of presetPrice.latestPriceSample.latestSupplyPressure) {
+                                const existingScan = latestSupplyPressure.find(s => s.price === scan.price);
+                                if (existingScan) {
+                                    existingScan.offers.push(...scan.offers);
+                                } else {
+                                    latestSupplyPressure.push(scan);
+                                }
                             }
                         }
-                    }
-                    latestSupplyPressure.sort((a, b) => a.price - b.price);
-                    options.timestamp = latestPriceDate;
-                    // price data is new
-                    if (minPrice) {
-                        // insert new price
-                        newPrices++;
-                        options.offerCount = listingCount;
-                        for (const scanned of latestSupplyPressure) {
-                            for (let i = 0; i < scanned.offers.length; i++) {
-                                options.itemPrices.push({
-                                    seller: 'Player',
-                                    price: scanned.price,
-                                    currency: 'RUB',
-                                });
+                        latestSupplyPressure.sort((a, b) => a.price - b.price);
+                        options.timestamp = latestPriceDate;
+                        if (minPrice) {
+                            // insert new prices
+                            newPrices++;
+                            for (const scanned of latestSupplyPressure) {
+                                for (let i = 0; i < scanned.offers.length && currencyPriceCount < 12; i++) {
+                                    currencyPriceCount++;
+                                    options.itemPrices.push({
+                                        seller: 'Player',
+                                        price: scanned.price,
+                                        currency: currency.id,
+                                    });
+                                }
                             }
+                        } else {
+                            // no new prices for this currency
+                            continue;
                         }
-                        options.itemPrices = options.itemPrices.slice(0, 12);
-                        //this.logger.log(`${item.name} ${item.id} ${options.itemPrices.length} New prices: ${itemPrice.latestPriceSample.minPrice}, ${itemPrice.latestPriceSample.robustAvgPrice}`);
-                        insertActions.push(scannerApi.insertPrices(options).then(response => {
-                            return {item, response};
-                        }).catch(error => {
-                            this.addJobSummary(`${item.name} ${item.id}: ${error.message}`, 'Price Insert Error');
-                            this.logger.log(`Error inserting ${item.name} ${item.id} prices: ${error.message}`);
-                        }));
+                    } else if (lastPriceDate.getTime() === latestPriceDate.getTime()) {
+                        current++;
                     } else {
-                        // set item scanned
-                        //this.logger.log(`${item.name} ${item.id} scanned`);
-                        newScanned++;
-                        options.scanned = true;
-                        scannedActions.push(scannerApi.releaseItem(options).catch(error => {
-                            this.addJobSummary(`${item.name} ${item.id}: ${error.message}`, 'Set Scanned Error');
-                            this.logger.log(`Error setting ${item.name} ${item.id} scanned: ${error.message}`);
-                        }));
+                        //this.logger.log(`${item.name} ${item.id} current price older than last price: last price: ${lastPriceDate} current price: ${latestPriceDate}`);
                     }
-                } else if (lastPriceDate.getTime() === latestPriceDate.getTime()) {
-                    current++;
+                }
+                if (options.itemPrices.length) {
+                    //options.itemPrices = options.itemPrices.slice(0, 12);
+                    //this.logger.log(`${item.name} ${item.id} ${options.itemPrices.length} New prices: ${itemPrice.latestPriceSample.minPrice}, ${itemPrice.latestPriceSample.robustAvgPrice}`);
+                    insertActions.push(scannerApi.insertPrices(options).then(response => {
+                        return {item, response};
+                    }).catch(error => {
+                        this.addJobSummary(`${item.name} ${item.id}: ${error.message}`, 'Price Insert Error');
+                        this.logger.log(`Error inserting ${item.name} ${item.id} prices: ${error.message}`);
+                    }));
                 } else {
-                    //this.logger.log(`${item.name} ${item.id} current price older than last price: last price: ${lastPriceDate} current price: ${latestPriceDate}`);
+                    // set item scanned
+                    //this.logger.log(`${item.name} ${item.id} scanned`);
+                    newScanned++;
+                    options.scanned = true;
+                    scannedActions.push(scannerApi.releaseItem(options).catch(error => {
+                        this.addJobSummary(`${item.name} ${item.id}: ${error.message}`, 'Set Scanned Error');
+                        this.logger.log(`Error setting ${item.name} ${item.id} scanned: ${error.message}`);
+                    }));
                 }
             }
             await Promise.all(insertActions).then(responses => {
