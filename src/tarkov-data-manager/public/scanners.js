@@ -195,6 +195,7 @@ const heartbeat = function heartbeat() {
 };
 
 function setupClient() {
+    return;
     if (client) {
         console.log('Terminating existing websocket client');
         try {
@@ -207,7 +208,7 @@ function setupClient() {
         }
     }
     console.log('Establishing new websocket connection');
-    const queryString = `?password=${encodeURIComponent(WS_PASSWORD)}&role=overseer`;
+    //const queryString = `?password=${encodeURIComponent(WS_PASSWORD)}&role=overseer`;
     client = new WebSocket(WEBSOCKET_SERVER+queryString);
 
     client.onopen = () => {

@@ -24,7 +24,7 @@ router.get('/', (req, res) => {
     }
     res.render('scanners', {
         scannerFlags,
-        wsPasswordJson: toScriptJson(process.env.WS_PASSWORD ?? ''),
+        //wsPasswordJson: toScriptJson(process.env.WS_PASSWORD ?? ''),
         userFlagsJson: toScriptJson(scannerApi.userFlags),
     });
 });
