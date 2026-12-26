@@ -45,12 +45,12 @@ class UpdateHistoricalPricesJob extends DataJob {
             let totalExistingPrices = 0;
             for (const itemId in itemPriceData) {
                 itemPriceData[itemId] = itemPriceData[itemId].filter(oldPrice => {
+                    oldPrice.currency ??= currencyRub.short_name.toUpperCase();
                     if (oldPrice.timestamp > dateCutoff.getTime()) {
                         dateCutoff = new Date(oldPrice.timestamp);
                     }
                     return oldPrice.timestamp > priceWindow.getTime();
                 });
-                itemPriceData.currency ??= currencyRub.short_name.toUpperCase();
                 totalExistingPrices += itemPriceData[itemId].length;
             }
             if (totalExistingPrices > 0) {

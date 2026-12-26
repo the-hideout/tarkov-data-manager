@@ -872,19 +872,21 @@ const scannerApi = {
                 response.warnings.push(`Skipped insert of ${playerPrices.length} player prices`);
             } else {
                 playerInsert = query(`INSERT INTO price_data (item_id, price, scanner_id, timestamp, game_mode, currency_id) VALUES ${placeholders.join(', ')}`, values).then(insertResult => {
+                    const historicalPlaceholders = [];
                     const historicalValues = [];
                     for (const currencyId in summaryData) {
+                        historicalPlaceholders.push('(?, ?, ?, ?, ?, ?, ?)');
                         historicalValues.push(
                             itemId,
                             summaryData[currencyId].min,
-                            summaryDatasummaryData[currencyId].avg,
-                            options.offerCount[currencyId],
+                            summaryData[currencyId].avg,
+                            options.offerCount?.[currencyId],
                             insertDate,
                             gameMode,
                             currencyId,
                         );
                     }
-                    return query('INSERT INTO price_historical (item_id, price_min, price_avg, offer_count, timestamp, game_mode, currency_id) VALUES (?, ?, ?, ?, ?, ?, ?)', historicalValues).then(() => insertResult);
+                    return query(`INSERT INTO price_historical (item_id, price_min, price_avg, offer_count, timestamp, game_mode, currency_id) VALUES ${historicalPlaceholders.join(', ')}`, historicalValues).then(() => insertResult);
                 });
             }
         } else if (playerPrices.length > 0) {
@@ -1098,9 +1100,13 @@ const scannerApi = {
         }
         let scanned = false;
         if (skipInsert) {
-            response.warnings.push(`Skipped insert of ${playerPrices.length} player prices`);
+            response.warnings.push(`Skipped insert of summary prices`);
         } else {
-            await query('INSERT INTO price_historical (item_id, price_min, price_avg, timestamp, game_mode) VALUES (?, ?, ?, ?, ?)',[itemId, options.min, options.avg, scanDateTime, gameMode]).then(() => {
+            // summary prices from scanners are always rubles
+            await query(`
+                INSERT INTO price_historical (item_id, price_min, price_avg, timestamp, game_mode, currency_id)
+                VALUES (?, ?, ?, ?, ?, (SELECT id FROM currencies WHERE short_name = 'rub'))
+            `, [itemId, options.min, options.avg, scanDateTime, gameMode]).then(() => {
                 scanned = true;
             }).catch(error => {
                 response.errors.push(String(error));
