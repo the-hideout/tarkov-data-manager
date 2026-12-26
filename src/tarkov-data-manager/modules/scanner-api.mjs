@@ -1242,7 +1242,11 @@ const scannerApi = {
     submitJson: (options) => {
         const response = {errors: [], warnings: [], data: {}};
         try {
-            const filename = path.basename(options.name);
+            const filename = path.basename(String(options.name ?? ''));
+            // file names are later shown in the admin UI; only allow a safe character set
+            if (!/^[A-Za-z0-9_.-]+$/.test(filename) || filename.startsWith('.')) {
+                throw new Error('File names can only contain letters, numbers, dots (.), dashes (-) and underscores (_)');
+            }
             fs.writeFileSync(path.join(import.meta.dirname, '..', 'cache', `${filename}.json`), JSON.stringify(options.data, null, 4));
             response.data.filename = filename;
         } catch (error) {

@@ -10,12 +10,13 @@ $(document).ready( function () {
             data: 'name',
             render: (data, type, row) => {
                 if (type === 'display') {
+                    const name = escapeHtml(data);
                     return `
-                        <div><b>${data}</b></div>
+                        <div><b>${name}</b></div>
                         <div>
-                            <a href="#" class="waves-effect waves-light btn-small tonal delete-file tooltipped" data-tooltip="Delete" data-file="${data}"><i class="material-icons">delete</i></a>
-                            <a href="#" class="waves-effect waves-light btn-small tonal rename-file tooltipped" data-tooltip="Rename" data-file="${data}"><i class="material-icons">text_fields</i></a>
-                            <a href="#" class="waves-effect waves-light btn-small tonal copy-file tooltipped" data-tooltip="Copy" data-file="${data}"><i class="material-icons">file_copy</i></a>
+                            <a href="#" class="waves-effect waves-light btn-small tonal delete-file tooltipped" data-tooltip="Delete" data-file="${name}"><i class="material-icons">delete</i></a>
+                            <a href="#" class="waves-effect waves-light btn-small tonal rename-file tooltipped" data-tooltip="Rename" data-file="${name}"><i class="material-icons">text_fields</i></a>
+                            <a href="#" class="waves-effect waves-light btn-small tonal copy-file tooltipped" data-tooltip="Copy" data-file="${name}"><i class="material-icons">file_copy</i></a>
                         </div>
                     `;
                 }
@@ -28,10 +29,11 @@ $(document).ready( function () {
                 if (type !== 'display') {
                     return data;
                 }
+                const link = escapeHtml(data);
                 if (data.match(/\.(?:jpg|png|webp|svg)$/)) {
-                    return `<img src="${data}" loading="lazy" style="max-height: 200px" />`;
+                    return `<img src="${link}" loading="lazy" style="max-height: 200px" />`;
                 }
-                return `<a href="${data}" target="_blank">${data}</a>`;
+                return `<a href="${link}" target="_blank">${link}</a>`;
             }
         },
     ];
