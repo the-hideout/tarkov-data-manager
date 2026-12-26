@@ -90,6 +90,7 @@ class UpdateSeasonalDataJob extends DataJob {
     }
 
     async getImageFromEFT(perk) {
+        return;
         this.logger.log('Attempting to get image from EFT');
         if (!perk?.imageUrl) {
             return;

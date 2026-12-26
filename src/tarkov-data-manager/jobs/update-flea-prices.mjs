@@ -15,7 +15,7 @@ class UpdateFleaPricesJob extends DataJob {
     }
 
     async run() {
-        const scannerUserName = 'razzmatazz';
+        const scannerUserName = 'sp-prices';
         const scannerName = 'sp-prices';
         const updateGameModes = [
             'regular',
@@ -113,20 +113,25 @@ class UpdateFleaPricesJob extends DataJob {
                     itemId: item.id,
                     itemPrices: [],
                 };
-                for (const currency of currencies) {
+                for (const currencyName in itemPrice.fleaPrices) {
+                    const currency = currencies.find(c => c.short_name === currencyName);
+                    if (!currency) {
+                        this.logger.warn(`Currency ${currencyName} is not a recognized currency`);
+                        continue;
+                    }
                     let currencyPriceCount = 0;
-                    const lastPrice = lastPrices[itemPrice.tarkovId][currency.id];
+                    const lastPrice = lastPrices[itemPrice.tarkovId]?.[currency.id];
                     const lastPriceTimestamp = Math.max(
                         lastPrice?.timestamp?.getTime() ?? 0,
                         item.lastScan?.getTime() ?? 0,
                     );
                     const lastPriceDate = new Date(lastPriceTimestamp);
-                    const latestPriceDate = new Date(itemPrice[currency.short_name].latestPriceSample.sampleTimeEpoch * 1000);
+                    const latestPriceDate = new Date(itemPrice.fleaPrices[currency.short_name].latestPriceSample.sampleTimeEpoch * 1000);
                     if (lastPriceDate < latestPriceDate) {
-                        let minPrice = itemPrice[currency.short_name].latestPriceSample.minPrice;
+                        let minPrice = itemPrice.fleaPrices[currency.short_name].latestPriceSample.minPrice;
                         options.offerCount ??= {};
-                        options.offerCount[currency.id] = itemPrice[currency.short_name].latestPriceSample.listingCount;
-                        const latestSupplyPressure = structuredClone(itemPriceitemPrice[currency.short_name].latestPriceSample.latestSupplyPressure);
+                        options.offerCount[currency.id] = itemPrice.fleaPrices[currency.short_name].latestPriceSample.listingCount;
+                        const latestSupplyPressure = structuredClone(itemPrice.fleaPrices[currency.short_name].latestPriceSample.latestSupplyPressure);
                         // we need to add preset prices back into the base weapon
                         const presets = item.types.includes('gun') ? this.presets[item.id] ?? [] : [];
                         for (const preset of presets) {

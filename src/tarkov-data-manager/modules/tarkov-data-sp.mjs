@@ -12,7 +12,7 @@ const merge = dataOptions.merge;
 
 const spFleaClient = new ApiClient({
     cacheFolder: 'sp',
-    urlBase: 'https://publicfleaapi.asoloproject.xyz/api/v2/flea-advanced/',
+    urlBase: 'https://publicfleaapi.asoloproject.xyz/api/v3/flea-advanced/',
 });
 
 const spBotsClient = new ApiClient({
