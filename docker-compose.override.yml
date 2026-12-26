@@ -16,7 +16,6 @@ services:
       NODE_ENV: dev
     ports:
       - 4000:4000
-      - 5000:5000
 
   backup:
     environment:

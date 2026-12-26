@@ -42,8 +42,7 @@
     "node-schedule": "^2.1.1",
     "sharp": "^0.35.5",
     "tarkov-dev-image-generator": "^2.6.0",
-    "unidecode": "^1.1.0",
-    "ws": "^8.23.1"
+    "unidecode": "^1.1.0"
   },
   "devDependencies": {
     "nodemon": "^3.1.14"
