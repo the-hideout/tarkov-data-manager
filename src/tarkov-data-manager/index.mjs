@@ -210,9 +210,9 @@ app.use('/presets', presetsRouter);
 
 app.use('/season', seasonRouter);
 
-app.all('/api/scanner/:resource', async (req, res) => {
+/*app.all('/api/scanner/:resource', async (req, res) => {
     scannerHttpApi.request(req, res, req.params.resource);
-});
+});*/
 
 app.post('/api/webhooks/:hooksource/:webhookid/:webhookkey', async (req, res) => {
     webhookApi.handle(req, res, req.params.hooksource, req.params.webhookid+'/'+req.params.webhookkey);
