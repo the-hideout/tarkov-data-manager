@@ -141,6 +141,11 @@ const passwordsMatch = (expected, provided) => {
 };
 
 app.use(express.static('public'));
+// everything past static files is session-dependent; keep it out of shared caches (e.g. Cloudflare)
+app.use((req, res, next) => {
+    res.set('Cache-Control', 'private, no-store');
+    next();
+});
 app.use(session(sess));
 app.use(express.json({limit: '100mb'}), express.raw({type: 'image/*', limit: '50mb'}));
 app.use(express.urlencoded({extended: true}));

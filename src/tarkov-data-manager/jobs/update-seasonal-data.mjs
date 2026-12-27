@@ -90,6 +90,7 @@ class UpdateSeasonalDataJob extends DataJob {
     }
 
     async getImageFromEFT(perk) {
+        return;
         this.logger.log('Attempting to get image from EFT');
         if (!perk?.imageUrl) {
             return;
@@ -115,8 +116,9 @@ class UpdateSeasonalDataJob extends DataJob {
         if (!process.env.FENCE_BASIC_AUTH) {
             return;
         }
-        const imageResponse = await this.fencePassthrough(`https://s3-prod.escapefromtarkov.com/pvp-season${perk.imageUrl}`);
+        const imageResponse = await this.fencePassthrough(`https://s3-prod.escapefromtarkov.com/regular${perk.imageUrl}`);
         if (!imageResponse.ok) {
+            //console.log(perk.id, imageResponse.status, imageResponse.statusText);
             return;
         }
         const image = sharp(await imageResponse.arrayBuffer()).webp({lossless: true});

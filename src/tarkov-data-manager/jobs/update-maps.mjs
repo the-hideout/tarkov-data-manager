@@ -610,7 +610,7 @@ class UpdateMapsJob extends DataJob {
                             positions: spawns.map(spawn => spawn.position),
                         });
                     }
-                    if (spawn.BossEscortAmount !== '0' && !spawn.Supports?.length) {
+                    if (!isZeroAmount(spawn.BossEscortAmount) && !spawn.Supports?.length) {
                         let enemyData = await this.getBossInfo(spawn.BossEscortType);
                         const newMob = !enemySet.has(enemyData.id);
                         enemySet.add(enemyData.id);
@@ -624,7 +624,7 @@ class UpdateMapsJob extends DataJob {
                     }
                     if (spawn.Supports) {
                         for (const support of spawn.Supports) {
-                            if (support.BossEscortAmount === '0') continue;
+                            if (isZeroAmount(support.BossEscortAmount)) continue;
                             let enemyData = await this.getBossInfo(support.BossEscortType);
                             const newMob = !enemySet.has(enemyData.id);
                             enemySet.add(enemyData.id);
@@ -641,7 +641,7 @@ class UpdateMapsJob extends DataJob {
                         if (followerSpawn.TriggerName !== 'botEvent') {
                             continue;
                         }
-                        if (followerSpawn.BossChance === 0 || followerSpawn.BossEscortAmount === '0') {
+                        if (followerSpawn.BossChance === 0 || isZeroAmount(followerSpawn.BossEscortAmount)) {
                             continue;
                         }
                         const bossNameLower = spawn.BossName.toLowerCase();
@@ -1670,9 +1670,27 @@ const hazardMap = {
     },
 };
 
+// BossEscortAmount is usually a comma-separated string (e.g. "1,2,2"),
+// but may also come through as a number, an array, or be missing
+const isZeroAmount = (amount) => {
+    if (amount === null || amount === undefined || amount === '') {
+        return true;
+    }
+    const values = Array.isArray(amount) ? amount : String(amount).split(',');
+    return values.every(v => !parseInt(v));
+};
+
 const getChances = (input, nameLabel = 'name', labelInt = false) => {
     const optionCount = {};
-    const options = input.split(',').map(option => {
+    let rawOptions;
+    if (Array.isArray(input)) {
+        rawOptions = input;
+    } else if (input === null || input === undefined || input === '') {
+        rawOptions = [];
+    } else {
+        rawOptions = String(input).split(',');
+    }
+    const options = rawOptions.map(option => {
         if (labelInt) option = parseInt(option);
         if (typeof optionCount[option] === 'undefined') optionCount[option] = 0;
         optionCount[option]++;

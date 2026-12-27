@@ -9,7 +9,6 @@ import remoteData from '../modules/remote-data.mjs';
 import tarkovData from '../modules/tarkov-data.mjs';
 import { dashToCamelCase, camelCaseToTitleCase } from '../modules/string-functions.mjs';
 import { setItemPropertiesOptions, getSpecialItemProperties } from '../modules/get-item-properties.mjs';
-import { createAndUploadFromSource } from '../modules/image-create.mjs';
 import TranslationHelper from '../modules/translation-helper.mjs';
 import { getLocalBucketContents, uploadAnyImage } from '../modules/upload-s3.mjs';
 import presetData from '../modules/preset-data.mjs';
@@ -90,6 +89,9 @@ class UpdateItemCacheJob extends DataJob {
             job: this,
             translationHelper: this.translationHelper,
         });
+
+        let fleaCurrency = this.getFleaCurrency();
+        console.log('regular', fleaCurrency);
         
         this.logger.log('Processing items...');
         for (const [key, value] of this.itemMap.entries()) {
@@ -131,8 +133,8 @@ class UpdateItemCacheJob extends DataJob {
                 handbookCategories: [],
             };
 
-            for (const fieldName of remoteData.priceFields()) {
-                itemData[key][fieldName] = value[fieldName];
+            for (const fieldName in value.prices.regular[fleaCurrency]) {
+                itemData[key][fieldName] = value.prices.regular[fleaCurrency][fieldName];
             }
 
             if (itemData[key].updated < value.lastScan) {
@@ -447,6 +449,8 @@ class UpdateItemCacheJob extends DataJob {
                 tarkovData.handbook({gameMode: gameMode.name}),
             ]);
             this.logger.log(`Preparing ${gameMode.name} mode items data...`);
+            fleaCurrency = this.getFleaCurrency();
+            console.log(gameMode.name, fleaCurrency);
             const modeData = {
                 ...this.kvData,
             };
@@ -459,12 +463,13 @@ class UpdateItemCacheJob extends DataJob {
                     //traderPrices: item.traderPrices.filter(tp => tp.trader !== '6617beeaa9cfa777ca915b7c'),
                 };
                 const dbItem = this.itemMap.get(id);
-                for (const fieldName of remoteData.priceFields()) {
-                    modeData.Item[id][fieldName] = dbItem[`${gameMode.name}_${fieldName}`];
+                for (const fieldName in dbItem.prices.regular[fleaCurrency]) {
+                    modeData.Item[id][fieldName] = null;
+                    modeData.Item[id][fieldName] = dbItem.prices[gameMode.name][fleaCurrency][fieldName];
                 }
                 modeData.Item[id].updated = dbItem.updated;
-                if (modeData.Item[id].updated < dbItem[`${gameMode.name}_lastScan`]) {
-                    modeData.Item[id].updated = dbItem[`${gameMode.name}_lastScan`];
+                if (modeData.Item[id].updated < dbItem.prices[gameMode.name][fleaCurrency].lastScan) {
+                    modeData.Item[id].updated = dbItem.prices[gameMode.name][fleaCurrency].lastScan;
                 }
                 modeData.Item[id].properties = await getSpecialItemProperties(item);
                 item.minLevelForFlea = this.getMinFleaLevel(id);
@@ -483,8 +488,8 @@ class UpdateItemCacheJob extends DataJob {
                 if (!dbItem) {
                     continue;
                 }
-                for (const fieldName of remoteData.priceFields()) {
-                    item[fieldName] = dbItem[`${gameMode.name}_${fieldName}`];
+                for (const fieldName in dbItem.prices[gameMode.name][fleaCurrency]) {
+                    item[fieldName] = dbItem.prices[gameMode.name][fleaCurrency][fieldName];
                 }
             }
             this.setTraderPrices(modeData.Item);
@@ -736,6 +741,7 @@ class UpdateItemCacheJob extends DataJob {
                     return substr.toLowerCase();
                 });
             }),
+            allowedCurrencies: this.globals.config.RagFair.AllowedCurrencies,
             normalizedName: 'flea-market',
             minPlayerLevel: this.globals.config.RagFair.minUserLevel,
             enabled: (
@@ -876,6 +882,13 @@ class UpdateItemCacheJob extends DataJob {
             return Math.max(catLevel, getHighestHandbookLevel(this.handbook.Categories.find(c => c.Id === cat.ParentId)));
         };
         return Math.max(itemLevel, getHighestHandbookLevel(category));
+    }
+
+    getFleaCurrency() {
+        if (!this.globals.config.RagFair.AllowedCurrencies.length) {
+            return 'rub';
+        }
+        return this.globals.config.RagFair.AllowedCurrencies[0].toLowerCase();
     }
 
     async updateStaticApi(data, gameMode) {
