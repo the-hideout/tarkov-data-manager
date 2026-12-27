@@ -341,6 +341,10 @@ const presetData = {
             slotLoop: for (const slotName of slotNames) {
                 for (let i = items.length - 1; i > -1; i--) {
                     const part = items[i];
+                    if (!part.parentId || !part.slotId) {
+                        // base item (or malformed part) has no slot to check
+                        continue;
+                    }
                     if (!part.slotId.endsWith('_plate')) {
                         nonPlates++;
                     }
