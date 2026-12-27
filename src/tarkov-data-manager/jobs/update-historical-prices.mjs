@@ -1,7 +1,5 @@
-import fs from 'node:fs/promises';
-import  path from 'node:path';
-
 import DataJob from '../modules/data-job.mjs';
+import { getArchivedPrices, getCurrencyLabels } from '../modules/archived-prices.mjs';
 
 const historicalPriceDays = 30;
 
@@ -16,50 +14,14 @@ class UpdateHistoricalPricesJob extends DataJob {
     async run() {
         this.kvData = {};
         const priceWindow = new Date(new Date().setDate(new Date().getDate() - historicalPriceDays));
-        const currencies = await this.query('SELECT * FROM currencies');
-        const currencyLabels = currencies.reduce((labels, current) => {
-            labels[current.id] = current.short_name.toUpperCase();
-            return labels;
-        }, {});
-        const currencyRub = currencies.find(c => c.short_name === 'rub');
+        const currencyLabels = await getCurrencyLabels(this);
         for (const gameMode of this.gameModes) {
             this.kvData[gameMode.name] = {};
-            let kvName = this.kvName;
-            if (gameMode.name !== 'regular') {
-                kvName += `_${gameMode.name}`;
-            }
-            const itemPriceData = await fs.readFile(path.join(import.meta.dirname, '..', 'dumps', `${kvName}.json`)).then(buffer => {
-                return JSON.parse(buffer)[this.apiType];
-            }).catch(error => {
-                if (error.code !== 'ENOENT') {
-                    console.log(error);
-                }
-                this.logger.log(`Generating full ${gameMode.name} historical prices`);
-                return {};
-            });
-            this.archivedPrices = await this.jobOutput('update-archived-prices', {gameMode: gameMode.name})
-    
-            // filter previously-processed prices to be within the window
-            // also change the cutoff for new prices to be after the oldest price we already have
-            let dateCutoff = priceWindow;
-            let totalExistingPrices = 0;
-            for (const itemId in itemPriceData) {
-                itemPriceData[itemId] = itemPriceData[itemId].filter(oldPrice => {
-                    oldPrice.currency ??= currencyRub.short_name.toUpperCase();
-                    if (oldPrice.timestamp > dateCutoff.getTime()) {
-                        dateCutoff = new Date(oldPrice.timestamp);
-                    }
-                    return oldPrice.timestamp > priceWindow.getTime();
-                });
-                totalExistingPrices += itemPriceData[itemId].length;
-            }
-            if (totalExistingPrices > 0) {
-                this.logger.log(`Found ${totalExistingPrices.toLocaleString()} ${gameMode.name} prices from ${priceWindow} to ${dateCutoff}`);
-            }
-            this.logger.log(`Getting ${gameMode.name} prices after ${dateCutoff}`);
-    
-            this.logger.time('historical-prices-query');
-            const historicalPriceData = await this.batchQuery(`
+            this.archivedPrices = await getArchivedPrices(this, gameMode, currencyLabels);
+
+            const itemPriceData = {};
+            this.logger.time(`historical-prices-query-${gameMode.name}`);
+            const rowCount = await this.streamQuery(`
                 SELECT
                     item_id, timestamp, price_min, price_avg, offer_count, currency_id
                 FROM
@@ -67,20 +29,9 @@ class UpdateHistoricalPricesJob extends DataJob {
                 WHERE
                     timestamp > ? AND
                     game_mode = ?
-                ORDER BY timestamp, item_id, currency_id
-            `, [dateCutoff, gameMode.value], (batchResult, offset) => {
-                if (batchResult.length === 0 && offset === 0) {
-                    this.logger.log(`Retrieved no ${gameMode.name} prices`);
-                } else {
-                    this.logger.log(`Retrieved ${offset + batchResult.length} ${gameMode.name} prices through ${batchResult[batchResult.length-1].timestamp}${batchResult.length === this.maxQueryRows ? '...' : ''}`);
-                }
-            });
-            this.logger.timeEnd('historical-prices-query');
-    
-            for (const row of historicalPriceData) {
-                if (!itemPriceData[row.item_id]) {
-                    itemPriceData[row.item_id] = [];
-                }
+                ORDER BY item_id, timestamp
+            `, [priceWindow, gameMode.value], (row) => {
+                itemPriceData[row.item_id] ??= [];
                 itemPriceData[row.item_id].push({
                     priceMin: row.price_min,
                     price: Math.round(row.price_avg),
@@ -88,7 +39,9 @@ class UpdateHistoricalPricesJob extends DataJob {
                     timestamp: row.timestamp.getTime(),
                     currency: currencyLabels[row.currency_id],
                 });
-            }
+            });
+            this.logger.timeEnd(`historical-prices-query-${gameMode.name}`);
+            this.logger.log(`Retrieved ${rowCount} ${gameMode.name} prices after ${priceWindow} for ${Object.keys(itemPriceData).length} items`);
     
             this.kvData[gameMode.name][this.apiType] = itemPriceData;
             await this.cloudflarePut(this.kvData[gameMode.name], this.kvName, gameMode.name);

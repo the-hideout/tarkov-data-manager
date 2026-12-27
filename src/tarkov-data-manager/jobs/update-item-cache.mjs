@@ -44,6 +44,7 @@ class UpdateItemCacheJob extends DataJob {
             this.s3Images,
             this.presetTranslations,
             this.endpointsData,
+            this.currencies,
         ] = await Promise.all([
             tarkovData.items(), 
             tarkovData.credits({gameMode: 'regular'}),
@@ -65,6 +66,7 @@ class UpdateItemCacheJob extends DataJob {
                 return translations;
             }),
             fs.readFile(path.join(import.meta.dirname, '..', 'data', 'json_api_endpoints.json')).then(json => JSON.parse(json)),
+            this.query('SELECT * FROM currencies'),
         ]);
         const itemData = {};
         const itemTypesSet = new Set();
@@ -432,6 +434,11 @@ class UpdateItemCacheJob extends DataJob {
         //handbookData.locale = await this.translationHelper.fillTranslations();
         //await this.cloudflarePut(handbookData, 'handbook_data');
 
+        this.currencyFleaData = this.currencies.reduce((all, currency) => {
+            all[currency.short_name.toUpperCase()] = currency.item_id;
+            return all;
+        }, {});
+        await this.updateFleaPrices('regular');
         for (const gameMode of this.gameModes) {
             if (gameMode.name === 'regular') {
                 continue;
@@ -451,7 +458,7 @@ class UpdateItemCacheJob extends DataJob {
             ]);
             this.logger.log(`Preparing ${gameMode.name} mode items data...`);
             fleaCurrency = this.getFleaCurrency();
-            console.log(gameMode.name, fleaCurrency);
+            
             const modeData = {
                 ...this.kvData,
             };
@@ -500,6 +507,7 @@ class UpdateItemCacheJob extends DataJob {
             await this.cloudflarePut(modeData, `${this.kvName}_${gameMode.name}`);
             await this.cloudflarePut(this.itemsLocale, `${this.kvName}_locale_${gameMode.name}`);
             await this.updateStaticApi(modeData, gameMode.name);
+            await this.updateFleaPrices(gameMode.name);
 
             //this.logger.log(`Uploading ${gameMode.name} handbook data to cloudflare...`);
             //handbookData.locale = await this.translationHelper.fillTranslations();
@@ -1045,6 +1053,34 @@ class UpdateItemCacheJob extends DataJob {
             ]},
         );
         //await this.r2Put(`lang`, {data: Object.keys(this.itemsLocale.locale).sort(), translations: []});
+    }
+
+    async updateFleaPrices(gameMode) {
+        const fleaPriceData = {
+            data: {
+                currencies: structuredClone(this.currencyFleaData),
+                prices: {},
+            },
+            translations: [],
+        };
+        for (const [itemId, item] of this.itemMap.entries()) {
+            fleaPriceData.data.prices[itemId] = {};
+            for (const currencyLower in item.prices[gameMode]) {
+                if (!item.prices[gameMode]?.[currencyLower]?.lastLowPrice) {
+                    continue;
+                }
+                if (this.globals.config.RagFair.AllowedCurrencies.length !== 0 && !this.globals.config.RagFair.AllowedCurrencies.includes(currencyLower.toUpperCase())) {
+                    continue;
+                }
+                fleaPriceData.data.prices[itemId][currencyLower.toUpperCase()] = item.prices[gameMode][currencyLower];
+            }
+            if (!Object.keys(fleaPriceData.data.prices[itemId]).length) {
+                delete fleaPriceData.data.prices[itemId];
+            }
+        }
+        await this.r2Put(`${gameMode}/prices`, fleaPriceData).catch(error => {
+            this.logger.log(`Error updating ${gameMode} flea-prices: ${error}`);
+        });
     }
 }
 

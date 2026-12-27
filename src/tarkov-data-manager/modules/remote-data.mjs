@@ -228,13 +228,15 @@ const methods = {
                     a.currency_id
                 FROM
                     price_historical a
+                    -- the optimizer otherwise picks (item_id, game_mode, timestamp) and filters currency_id after
+                    FORCE INDEX (idx_price_historical_item_mode_currency_ts)
                 INNER JOIN (
                     SELECT
                         MAX(timestamp) AS max_timestamp,
                         item_id,
                         game_mode,
                         currency_id
-                    FROM 
+                    FROM
                         price_historical
                     GROUP BY
                         item_id, game_mode, currency_id
