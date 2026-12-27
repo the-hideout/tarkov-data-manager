@@ -5,6 +5,7 @@ import imgGen from 'tarkov-dev-image-generator';
 
 import DataJob from '../modules/data-job.mjs';
 import presetsHelper from '../modules/preset-data.mjs';
+import { presetLocales } from '../modules/preset-locales.mjs';
 import tarkovData from '../modules/tarkov-data.mjs';
 import remoteData from '../modules/remote-data.mjs';
 import { regenerateFromExisting } from '../modules/image-create.mjs';
@@ -412,16 +413,8 @@ class UpdatePresetsJob extends DataJob {
             return all;
         }, {});
 
-        for (const langCode in this.translationHelper.locale) {
-            for (const key in this.translationHelper.locale[langCode]) {
-                if (!Object.values(this.presetsData).some(preset => preset.name === key || preset.shortName === key)) {
-                    this.removeTranslation(key);
-                }
-            }
-        }
-
         this.kvData.presets = this.presetsData;
-        this.kvData.locale = await this.fillTranslations();
+        this.kvData.locale = presetLocales(await this.fillTranslations(), Object.keys(this.presetsData));
         await presetsHelper.savePresetLocalizations(this.kvData.locale);
         fs.writeFileSync(path.join(import.meta.dirname, '..', this.writeFolder, `${this.kvName}.json`), JSON.stringify(this.kvData, null, 4));
         await Promise.allSettled(queries);
