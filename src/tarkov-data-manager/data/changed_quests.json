@@ -2555,5 +2555,13 @@
                 "name": "Hidden story prerequisite"
             }
         ]
+    },
+    "5ac345dc86f774288030817f": {
+        "name": "Playing the Market",
+        "note": "added to trigger game mode change"
+    },
+    "60e71d6d7fcf9c556f325055": {
+        "name": "The Courier",
+        "note": "added to trigger game mode change"
     }
 }

@@ -15,5 +15,39 @@
                 ]
             }
         }
+    },
+    "5ac345dc86f774288030817f": {
+        "name": "Playing the Market",
+        "comment": "EFT 1.4 PvP swapped the start requirements of Playing the Market and The Courier; remove once the source quest data includes 1.4",
+        "regular": {
+            "propertiesChanged": {
+                "otherRequirements": [
+                    {
+                        "id": "6a3cf4f0a9f9fe8ad8d54dea",
+                        "type": "globalVariable",
+                        "variableId": "6a3171c927ca9591bf4db1c4",
+                        "compareMethod": ">=",
+                        "value": 3
+                    }
+                ]
+            }
+        }
+    },
+    "60e71d6d7fcf9c556f325055": {
+        "name": "The Courier",
+        "comment": "EFT 1.4 PvP swapped the start requirements of Playing the Market and The Courier; remove once the source quest data includes 1.4",
+        "regular": {
+            "propertiesChanged": {
+                "otherRequirements": [
+                    {
+                        "id": "6a3c061d1cf21218265e4589",
+                        "type": "globalVariable",
+                        "variableId": "6a3c0fefbea2d2ad581c090b",
+                        "compareMethod": ">=",
+                        "value": 5
+                    }
+                ]
+            }
+        }
     }
 }
