@@ -170,12 +170,58 @@ const dbConnection = {
             activeQueries--;
         }
     },
+    // streams query results row by row to rowCallback without buffering the full result set
+    streamQuery: async (sql, values, rowCallback, options = {}) => {
+        if (!pool) {
+            createPool();
+        }
+        if (typeof values === 'function') {
+            options = rowCallback ?? {};
+            rowCallback = values;
+            values = [];
+        }
+        activeQueries++;
+        let connection;
+        let abortListener;
+        try {
+            connection = await pool.promise().getConnection().then(c => c.connection);
+            let rowCount = 0;
+            await new Promise((resolve, reject) => {
+                const stream = connection.query({sql, values, timeout: options.timeout}).stream({highWaterMark: 1000});
+                abortListener = () => {
+                    stream.destroy();
+                    connection.destroy();
+                    connection = undefined;
+                    reject(new Error('Query aborted'));
+                };
+                if (options.signal?.aborted) {
+                    return abortListener();
+                }
+                options.signal?.addEventListener('abort', abortListener, { once: true });
+                stream.on('data', row => {
+                    rowCount++;
+                    try {
+                        rowCallback(row);
+                    } catch (error) {
+                        stream.destroy(error);
+                    }
+                });
+                stream.on('error', reject);
+                stream.on('end', resolve);
+            });
+            return rowCount;
+        } finally {
+            options.signal?.removeEventListener('abort', abortListener);
+            connection?.release();
+            activeQueries--;
+        }
+    },
     maxQueryRows: 1000000,
     connectionsInUse: () => {
         return acquiredConnections;
     },
 };
 
-export const { maxQueryRows, connectionsInUse, query, batchQuery, end } = dbConnection;
+export const { maxQueryRows, connectionsInUse, query, batchQuery, streamQuery, end } = dbConnection;
 
 export default dbConnection;

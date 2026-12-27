@@ -26,7 +26,7 @@ const defaultJobTriggers = {
     'update-quest-images': '16 1,7,13,19 * * *',
     'update-historical-prices': '26 */2 * * *',
     'update-spt-data': '56 * * * *',
-    'update-archived-prices': '38 0 * * *',
+    //'update-archived-prices': '38 0 * * *', // KV uploads disabled; archived prices are published by update-historical-prices
     'update-game-status': '*/15 * * * *',
     //'start-trader-scan': '30 9,21 * * *',
     'update-profile-index': '0 0 * * *',
@@ -81,6 +81,10 @@ if (process.env.NODE_ENV !== 'dev') {
 }
 
 const jobs = {};
+
+// metadata keys added to job output alongside the actual data
+const outputMetadataKeys = ['updated', 'expiration', 'locale'];
+const getOutputDataKey = (output) => Object.keys(output).find(key => !outputMetadataKeys.includes(key));
 
 const scheduleJob = function(name, cronSchedule) {
     if (!jobs[name]) {
@@ -303,7 +307,7 @@ const jobManager = {
         }
         try {
             const json = JSON.parse(fs.readFileSync(outputFile));
-            if (!options.rawOutput) return json[Object.keys(json).find(key => key !== 'updated' && key !== 'locale')];
+            if (!options.rawOutput) return json[getOutputDataKey(json)];
             return json;
         } catch (error) {
             if (logger) {
@@ -318,7 +322,7 @@ const jobManager = {
                 returnResult = returnResult[options.gameMode];
             }
             if (!options.rawOutput) {
-                returnResult = returnResult[Object.keys(result).find(key => key !== 'updated')];
+                returnResult = returnResult[getOutputDataKey(returnResult)];
             }
             return returnResult;
         });

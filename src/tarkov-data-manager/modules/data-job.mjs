@@ -264,7 +264,7 @@ class DataJob {
         const uploadStart = new Date();
         const response = await this.cloudflareUpload(kvName, data, gameMode).catch(error => {
             this.logger.error(error);
-            this.logger.warn(`Error during Cloudflare put of ${kvName} (${JSON.stringify(data).length.toLocaleString()} bytes)`);
+            this.logger.warn(`Error during Cloudflare put of ${kvName} (${this.getJsonSize(data)} bytes)`);
             return {success: false, errors: [], messages: []};
         });
         if (gameMode && gameMode !== 'regular') {
@@ -273,7 +273,7 @@ class DataJob {
         const uploadTime = new Date() - uploadStart;
         if (response.success) {
             await this.writeDump(data, kvName);
-            this.logger.success(`Successful Cloudflare put of ${kvName} in ${uploadTime} ms (${JSON.stringify(data).length.toLocaleString()} bytes)`);
+            this.logger.success(`Successful Cloudflare put of ${kvName} in ${uploadTime} ms (${this.getJsonSize(data)} bytes)`);
             //stellate.purge(kvName, this.logger);
         } else {
             response.messages?.forEach(message => this.logger.error(message));
@@ -337,6 +337,17 @@ class DataJob {
             }
         }
         return totalResults;
+    }
+
+    getJsonSize = (data) => {
+        try {
+            return JSON.stringify(data).length.toLocaleString();
+        } catch (error) {
+            if (error instanceof RangeError) {
+                return 'unknown (exceeds max string length)';
+            }
+            throw error;
+        }
     }
 
     getEtag = (value) => {
@@ -487,14 +498,12 @@ class DataJob {
                 // do nothing
             }
         }
-        if (process.env.NODE_ENV !== 'production') {
-            fs.writeFileSync(newName, JSON.stringify(data, null, 4));
-            return Promise.resolve();
-        }
+        // stream the output to avoid exceeding the max string length on large data sets
+        const spaces = process.env.NODE_ENV !== 'production' ? 4 : undefined;
         return new Promise((resolve, reject) => {
             try {
                 const writeStream = fs.createWriteStream(newName);
-                new JsonStreamStringify(data).pipe(writeStream);
+                new JsonStreamStringify(data, undefined, spaces).pipe(writeStream);
                 writeStream.on('finish', resolve);
                 writeStream.on('error', reject);
             } catch (error) {
@@ -573,6 +582,17 @@ class DataJob {
             batchCallback = undefined;
         }
         const queryPromise = dbConnection.batchQuery(sql, values, batchCallback, {signal: this.abortController.signal, ...options});
+        this.queries.push(queryPromise);
+        return queryPromise;
+    }
+
+    streamQuery = (sql, values, rowCallback, options) => {
+        if (typeof values === 'function') {
+            options = rowCallback;
+            rowCallback = values;
+            values = [];
+        }
+        const queryPromise = dbConnection.streamQuery(sql, values, rowCallback, {signal: this.abortController.signal, ...options});
         this.queries.push(queryPromise);
         return queryPromise;
     }
