@@ -315,6 +315,9 @@ const mapDetailsTools = {
 
         }) ?? [];
         returnData.quest_items = mapData.loose_points.map(point => {
+            if (!Array.isArray(point.items)) {
+                return;
+            }
             const questPoint = structuredClone(point);
             questPoint.items = questPoint.items.filter(i => {
                 const item = items[i.tpl];
