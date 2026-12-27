@@ -12,6 +12,7 @@ import { setItemPropertiesOptions, getSpecialItemProperties } from '../modules/g
 import TranslationHelper from '../modules/translation-helper.mjs';
 import { getLocalBucketContents, uploadAnyImage } from '../modules/upload-s3.mjs';
 import presetData from '../modules/preset-data.mjs';
+import { presetLocales } from '../modules/preset-locales.mjs';
 import itemWeight from '../modules/item-weight.mjs';
 import cloudflare from '../modules/cloudflare.mjs';
 
@@ -56,7 +57,7 @@ class UpdateItemCacheJob extends DataJob {
             tarkovData.tapeList(),
             getLocalBucketContents(),
             this.query('SELECT * FROM preset_locale').then(records => {
-                const translations = [];
+                const translations = {};
                 for (const record of records) {
                     translations[record.locale] ??= {};
                     translations[record.locale][record.key] = record.localization;
@@ -264,8 +265,8 @@ class UpdateItemCacheJob extends DataJob {
         }
 
         this.logger.time('Merge preset translations');
-        // merge preset translations
-        this.mergeTranslations(this.presetTranslations);
+        // Older preset_locale rows can still contain stale component names.
+        this.mergeTranslations(presetLocales(this.presetTranslations, Object.keys(this.presets)));
         this.logger.timeEnd('Merge preset translations');
 
         this.setTraderPrices(itemData);

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { query } from './db-connection.mjs';
 import tarkovData from './tarkov-data.mjs';
 import TranslationHelper from './translation-helper.mjs';
+import { presetLocales } from './preset-locales.mjs';
 import dbConnection from './db-connection.mjs';
 import remoteData from './remote-data.mjs';
 import normalizeName from './normalize-name.js';
@@ -273,7 +274,7 @@ const presetData = {
             processedPreset.horizontalRecoil = itemPresetData.horizontalRecoil;
             processedPreset.moa = itemPresetData.moa;
         }
-        return {preset: processedPreset, locale: await t.fillTranslations()};
+        return {preset: processedPreset, locale: presetLocales(await t.fillTranslations(), [presetId])};
     },
     validateNormalizedName: (preset, attempt = 1) => {
         let normal = preset.normalized_name;
