@@ -298,6 +298,21 @@ const mapDetailsTools = {
                 }),
             }*/
         }).filter(Boolean).map(lock => addLocation(lock));
+        returnData.padlocks = mapData.padlocks?.map(padlock => addLocation(structuredClone(padlock))) ?? [];
+        returnData.modes = {
+            'pvp-season': {
+                locks: mapData.un_door_blockers?.map(raw => {
+                    const blocker = addLocation(structuredClone(raw));
+                    return {
+                        id: blocker.id,
+                        lockType: 'doorBlocker',
+                        key: blocker.key_id,
+                        needsPower: false,
+                        ...blocker.location,
+                    };
+                }) ?? [],
+            },
+        };
         returnData.loot_points = mapData.loose_points.map(point => addLocation(point));
         returnData.loot_containers = [];
         returnData.stationary_weapons = mapData.stationary?.map(stationary => {

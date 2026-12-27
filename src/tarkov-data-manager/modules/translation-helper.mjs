@@ -217,24 +217,26 @@ class TranslationHelper {
             }
             
             if (key.includes('follower') && !key.includes('BigPipe') && !key.includes('BirdEye')) {
-                this.translationKeyMap[key] = (key, langCode, lang) => {
-                    const nameParts = [];
-                    const guardTypePattern = /Assault|Security|Scout|Snipe|Close1|Close2/;
-                    const bossKey = key.replace('follower', 'boss').replace(guardTypePattern, '');
-                    this.addMobTranslation(bossKey);
-                    this.addMobTranslation('Follower');
-                    nameParts.push(this.getTranslation(bossKey, langCode));
-                    nameParts.push(this.getTranslation('Follower', langCode));
-                    const guardTypeMatch = key.match(guardTypePattern);
-                    if (guardTypeMatch) {
-                        if (lang[`follower${guardTypeMatch[0]}`]) {
-                            nameParts.push(`(${lang[`follower${guardTypeMatch[0]}`]})`);
-                        } else {
-                            nameParts.push(`(${guardTypeMatch[0]})`);
+                const guardTypePattern = /Assault|Security|Scout|Snipe|Close1|Close2/;
+                const bossKey = this.getMobKey(key.replace('follower', 'boss').replace(guardTypePattern, ''));
+                if (this.hasTranslation(bossKey)) {
+                    this.translationKeyMap[key] = (key, langCode, lang) => {
+                        const nameParts = [];
+                        this.addMobTranslation(bossKey);
+                        this.addMobTranslation('Follower');
+                        nameParts.push(this.getTranslation(bossKey, langCode));
+                        nameParts.push(this.getTranslation('Follower', langCode));
+                        const guardTypeMatch = key.match(guardTypePattern);
+                        if (guardTypeMatch) {
+                            if (lang[`follower${guardTypeMatch[0]}`]) {
+                                nameParts.push(`(${lang[`follower${guardTypeMatch[0]}`]})`);
+                            } else {
+                                nameParts.push(`(${guardTypeMatch[0]})`);
+                            }
                         }
-                    }
-                    return nameParts.join(' ');
-                };
+                        return nameParts.join(' ');
+                    };
+                }
             }
             if (key === 'peacefullZryachiyEvent') {
                 this.addMobTranslation('bossZryachiy');
@@ -307,7 +309,7 @@ const enemyKeyMap = {
     'exUsecFree': 'ExUsec',
     'pmcBEAR': 'BEAR',
     'pmcUSEC': 'USEC',
-    'bossBullyBlackDiv': 'BlackDivision',
+    'followerBullyBlackDiv': 'BlackDivision',
     'pmcBotBlackDiv': 'BlackDivision',
     'pmcBotBlackDivSeason': 'BlackDivision',
     'civilian': 'CIVILIAN',
@@ -315,6 +317,7 @@ const enemyKeyMap = {
     'sniperBlackDivision': 'SniperBlackDivision',
     'vsRF': 'VSRF',
     'vsRFSniper': 'VSRF',
+    'bossPovadyr': '6b1aeb96853359b7d304ac5a Name',
 };
 
 export default TranslationHelper;

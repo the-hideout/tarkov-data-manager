@@ -331,6 +331,12 @@ class UpdateMapsJob extends DataJob {
                         ...lock.location,
                     }
                 }).filter(Boolean) ?? [];
+                mapData.padlocks = mapDetails?.padlocks?.map(padlock => {
+                    return {
+                        //id: padlock.name,
+                        ...padlock.location,
+                    };
+                }).filter(Boolean) ?? [];
                 mapData.hazards = mapDetails?.hazards.map(hazard => {
                     if (!hazardMap[hazard.hazardType]) {
                         this.logger.warn(`Unknown hazard type: ${hazard.hazardType}`);
@@ -457,6 +463,15 @@ class UpdateMapsJob extends DataJob {
                         position: sw.location.position,
                     }
                 }) ?? [];
+                for (const dataMode in mapDetails.modes ?? {}) {
+                    if (dataMode !== gameMode.name) {
+                        continue;
+                    }
+                    for (const fieldName in mapDetails.modes[dataMode]) {
+                        mapData[fieldName] ??= [];
+                        mapData[fieldName].push(...mapDetails.modes[dataMode][fieldName]);
+                    }
+                }
                 mapData.btrRoutes = [];
                 mapData.btrStops = [];
                 mapData.minPlayerLevel = map.RequiredPlayerLevelMin;
