@@ -742,7 +742,7 @@ const scannerApi = {
             escapedValues.push(options.timestamp ?? new Date());
             if (options.offerCount && options.offersFrom !== 1) {
                 scanned += `, \`${prefix}last_offer_count\` = ?`;
-                escapedValues.push(options.offerCount);
+                escapedValues.push(Object.values(options.offerCount).reduce((total, num) => total + num, 0));
             }
             setLastScan = true;
         } else if (!itemScanned || skipInsert) {
@@ -843,8 +843,7 @@ const scannerApi = {
         const playerPrices = [];
         const traderPrices = [];
         for (const itemPrice of itemPrices) {
-            // player prices are only rubles
-            if (itemPrice.seller === 'Player' && itemPrice.currency === 'RUB') {
+            if (itemPrice.seller === 'Player') {
                 playerPrices.push(itemPrice);
             } else if (itemPrice.seller !== 'Player') {
                 traderPrices.push(itemPrice);
@@ -857,23 +856,37 @@ const scannerApi = {
             // player prices
             const placeholders = [];
             const values = [];
+            const summaryData = {};
             for (const playerPrice of playerPrices) {
-                placeholders.push('(?, ?, ?, ?, ?)');
-                values.push(itemId, playerPrice.price, options.scanner.id, insertDate, gameMode);
+                placeholders.push('(?, ?, ?, ?, ?, ?)');
+                values.push(itemId, playerPrice.price, options.scanner.id, insertDate, gameMode, playerPrice.currency);
+                summaryData[playerPrice.currency] ??= {count: 0, total: 0, min: Number.MAX_SAFE_INTEGER, avg: 0};
+                summaryData[playerPrice.currency].count++;
+                summaryData[playerPrice.currency].total += playerPrice.price;
+                summaryData[playerPrice.currency].min = Math.min(summaryData[playerPrice.currency].min, playerPrice.price);
+            }
+            for (const currencyId in summaryData) {
+                summaryData[currencyId].avg = Math.round(summaryData[currencyId].total / summaryData[currencyId].count);
             }
             if (skipInsert) {
                 response.warnings.push(`Skipped insert of ${playerPrices.length} player prices`);
             } else {
-                playerInsert = query(`INSERT INTO price_data (item_id, price, scanner_id, timestamp, game_mode) VALUES ${placeholders.join(', ')}`, values).then(insertResult => {
-                    const summaryData = playerPrices.reduce((summary, current) => {
-                        summary.total += current.price;
-                        if (current.price < summary.min) {
-                            summary.min = current.price;
-                        }
-                        return summary;
-                    }, {count: playerPrices.length, total: 0, min: Number.MAX_SAFE_INTEGER});
-                    summaryData.avg = Math.round(summaryData.total / summaryData.count);
-                    return query('INSERT INTO price_historical (item_id, price_min, price_avg, offer_count, timestamp, game_mode) VALUES (?, ?, ?, ?, ?, ?)',[itemId, summaryData.min, summaryData.avg, options.offerCount, insertDate, gameMode]).then(() => insertResult);
+                playerInsert = query(`INSERT INTO price_data (item_id, price, scanner_id, timestamp, game_mode, currency_id) VALUES ${placeholders.join(', ')}`, values).then(insertResult => {
+                    const historicalPlaceholders = [];
+                    const historicalValues = [];
+                    for (const currencyId in summaryData) {
+                        historicalPlaceholders.push('(?, ?, ?, ?, ?, ?, ?)');
+                        historicalValues.push(
+                            itemId,
+                            summaryData[currencyId].min,
+                            summaryData[currencyId].avg,
+                            options.offerCount?.[currencyId],
+                            insertDate,
+                            gameMode,
+                            currencyId,
+                        );
+                    }
+                    return query(`INSERT INTO price_historical (item_id, price_min, price_avg, offer_count, timestamp, game_mode, currency_id) VALUES ${historicalPlaceholders.join(', ')}`, historicalValues).then(() => insertResult);
                 });
             }
         } else if (playerPrices.length > 0) {
@@ -1087,9 +1100,13 @@ const scannerApi = {
         }
         let scanned = false;
         if (skipInsert) {
-            response.warnings.push(`Skipped insert of ${playerPrices.length} player prices`);
+            response.warnings.push(`Skipped insert of summary prices`);
         } else {
-            await query('INSERT INTO price_historical (item_id, price_min, price_avg, timestamp, game_mode) VALUES (?, ?, ?, ?, ?)',[itemId, options.min, options.avg, scanDateTime, gameMode]).then(() => {
+            // summary prices from scanners are always rubles
+            await query(`
+                INSERT INTO price_historical (item_id, price_min, price_avg, timestamp, game_mode, currency_id)
+                VALUES (?, ?, ?, ?, ?, (SELECT id FROM currencies WHERE short_name = 'rub'))
+            `, [itemId, options.min, options.avg, scanDateTime, gameMode]).then(() => {
                 scanned = true;
             }).catch(error => {
                 response.errors.push(String(error));

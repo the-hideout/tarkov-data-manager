@@ -95,19 +95,23 @@ const methods = {
         //console.log('Loading item data');
 
         try {
-            const results = await db.query(`
-                SELECT
-                    item_data.*,
-                    GROUP_CONCAT(DISTINCT types.type SEPARATOR ',') AS types
-                FROM
-                    item_data
-                LEFT JOIN types ON
-                    types.item_id = item_data.id
-                GROUP BY
-                    item_data.id
-            `).then(rows => {
-                return rows;
-            });
+            const [results, currencies] = await Promise.all([
+                db.query(`
+                    SELECT
+                        item_data.*,
+                        GROUP_CONCAT(DISTINCT types.type SEPARATOR ',') AS types
+                    FROM
+                        item_data
+                    LEFT JOIN types ON
+                        types.item_id = item_data.id
+                    GROUP BY
+                        item_data.id
+                `).then(rows => {
+                    return rows;
+                }),
+                db.query('SELECT * FROM currencies'),
+            ]);
+
 
             const currentItems = new Map();
 
@@ -115,6 +119,25 @@ const methods = {
                 'lastOfferCount',
                 'lastScan',
             ];
+
+            const priceFields = [
+                'lastLowPrice',
+                'avg24hPrice',
+                'high24hPrice',
+                'changeLast48h',
+                'changeLast48hPercent',
+            ];
+
+            const pricesStub = {};
+            for (const gameMode of gameModes) {
+                pricesStub[gameMode.name] = {};
+                for (const currency of currencies) {
+                    pricesStub[gameMode.name][currency.short_name] = {};
+                    for (const fieldName of [...gameModeFields, ...priceFields]) {
+                        pricesStub[gameMode.name][currency.short_name][fieldName] = null;
+                    }
+                }
+            }
 
             for (const result of results) {
                 Reflect.deleteProperty(result, 'item_id');
@@ -124,6 +147,7 @@ const methods = {
                     ...result,
                     types: result.types?.split(',') || [],
                     updated: result.last_update,
+                    prices: structuredClone(pricesStub),
                     lastLowPrice: null,
                     avg24hPrice: null,
                     high24hPrice: null,
@@ -143,10 +167,13 @@ const methods = {
                 };
                 for (const gameModeField of gameModeFields) {
                     for (const gameMode of gameModes) {
-                        if (gameMode.name === 'regular') {
-                            continue;
+                        let prefix = '';
+                        if (gameMode.name !== 'regular') {
+                            prefix = `${gameMode.name}_`;
                         }
-                        preparedData[`${gameMode.name}_${gameModeField}`] = result[`${gameMode.name}_${camelCaseToSnakeCase(gameModeField)}`];
+                        for (const currency of currencies) {
+                            preparedData.prices[gameMode.name][currency.short_name][gameModeField] = result[`${prefix}${camelCaseToSnakeCase(gameModeField)}`];
+                        }
                     }
                 }
                 preparedData.properties ??= {};
@@ -172,13 +199,16 @@ const methods = {
 
         try {
             const itemsPromise = methods.get(refreshItems);
+
+            const currenciesPromise = db.query('SELECT * FROM currencies');
             
             logger.time('item-24h-price-query');
             const price24hPromise = db.batchQuery(`
                 SELECT
                     price,
                     item_id,
-                    game_mode
+                    game_mode,
+                    currency_id
                 FROM
                     price_data
                 WHERE
@@ -194,21 +224,23 @@ const methods = {
                     a.price_min as price,
                     a.price_avg as avg,
                     timestamp,
-                    a.game_mode
+                    a.game_mode,
+                    a.currency_id
                 FROM
                     price_historical a
                 INNER JOIN (
                     SELECT
                         MAX(timestamp) AS max_timestamp,
                         item_id,
-                        game_mode
+                        game_mode,
+                        currency_id
                     FROM 
                         price_historical
                     GROUP BY
-                        item_id, game_mode
+                        item_id, game_mode, currency_id
                 ) b
                 ON
-                    a.item_id = b.item_id AND a.timestamp = b.max_timestamp AND a.game_mode = b.game_mode
+                    a.item_id = b.item_id AND a.timestamp = b.max_timestamp AND a.game_mode = b.game_mode AND a.currency_id = b.currency_id
             `).finally(() => {
                 logger.timeEnd('item-last-price-query');
             });
@@ -218,7 +250,8 @@ const methods = {
                 SELECT
                     avg(price) AS priceYesterday,
                     item_id,
-                    game_mode
+                    game_mode,
+                    currency_id
                 FROM
                     price_data
                 WHERE
@@ -226,10 +259,11 @@ const methods = {
                 AND
                     timestamp < DATE_SUB(NOW(), INTERVAL 1 DAY)
                 GROUP BY
-                    item_id, game_mode
+                    item_id, game_mode, currency_id
             `).then(results => results.reduce((all, resultRow) => {
-                all[resultRow.game_mode] ??= {};
-                all[resultRow.game_mode][resultRow.item_id] = resultRow.priceYesterday;
+                all[resultRow.item_id] ??= {};
+                all[resultRow.item_id][resultRow.game_mode] ??= {};
+                all[resultRow.item_id][resultRow.game_mode][resultRow.currency_id] = resultRow.priceYesterday;
                 return all;
             }, {})).finally(() => {
                 logger.timeEnd('price-yesterday-query');
@@ -241,19 +275,21 @@ const methods = {
                     item_id,
                     price_min,
                     price_avg,
-                    game_mode
+                    game_mode,
+                    currency_id
                 FROM
                     price_historical
                 WHERE
                     timestamp > DATE_SUB(NOW(), INTERVAL 1 DAY)
             `).then(results => results.reduce((all, resultRow) => {
-                all[resultRow.game_mode] ??= {};
-                all[resultRow.game_mode][resultRow.item_id] ??= {
+                all[resultRow.item_id] ??= {};
+                all[resultRow.item_id][resultRow.game_mode] ??= {};
+                all[resultRow.item_id][resultRow.game_mode][resultRow.currency_id] ??= {
                     min: [],
                     avg: [],
                 };
-                all[resultRow.game_mode][resultRow.item_id].min.push(resultRow.price_min);
-                all[resultRow.game_mode][resultRow.item_id].avg.push(resultRow.price_avg);
+                all[resultRow.item_id][resultRow.game_mode][resultRow.currency_id].min.push(resultRow.price_min);
+                all[resultRow.item_id][resultRow.game_mode][resultRow.currency_id].avg.push(resultRow.price_avg);
                 return all;
             }, {})).finally(() => {
                 logger.timeEnd('item-24h-price-historical-query');
@@ -264,7 +300,8 @@ const methods = {
                 SELECT
                     avg(price_avg) AS priceYesterday,
                     item_id,
-                    game_mode
+                    game_mode,
+                    currency_id
                 FROM
                     price_historical
                 WHERE
@@ -272,10 +309,11 @@ const methods = {
                 AND
                     timestamp < DATE_SUB(NOW(), INTERVAL 1 DAY)
                 GROUP BY
-                    item_id, game_mode
+                    item_id, game_mode, currency_id
             `).then(results => results.reduce((all, resultRow) => {
-                all[resultRow.game_mode] ??= {};
-                all[resultRow.game_mode][resultRow.item_id] = resultRow.priceYesterday;
+                all[resultRow.item_id] ??= {};
+                all[resultRow.item_id][resultRow.game_mode] ??= {};
+                all[resultRow.item_id][resultRow.game_mode][resultRow.currency_id] = resultRow.priceYesterday;
                 return all;
             }, {})).finally(() => {
                 logger.timeEnd('price-yesterday-historical-query');
@@ -288,6 +326,7 @@ const methods = {
                 avgPriceYesterday,
                 item24hPricesHistorical,
                 avgPriceHistoricalYesterday,
+                currencies,
             ] = await Promise.all([
                 itemsPromise,
                 price24hPromise,
@@ -295,24 +334,21 @@ const methods = {
                 avgPriceYesterdayPromise,
                 priceHistorical24hPromise,
                 avgPriceHistoricalYesterdayPromise,
+                currenciesPromise,
             ]);
 
             const item24hPrices = price24hResults.reduce((all, resultRow) => {
-                if (!all[resultRow.game_mode]) {
-                    all[resultRow.game_mode] = {};
-                }
-                if (!all[resultRow.game_mode][resultRow.item_id]) {
-                    all[resultRow.game_mode][resultRow.item_id] = [];
-                }
-                all[resultRow.game_mode][resultRow.item_id].push(resultRow.price);
+                all[resultRow.item_id] ??= {};
+                all[resultRow.item_id][resultRow.game_mode] ??= {};
+                all[resultRow.item_id][resultRow.game_mode][resultRow.currency_id] ??= [];
+                all[resultRow.item_id][resultRow.game_mode][resultRow.currency_id].push(resultRow.price);
                 return all;
             }, {});
 
             const itemLastPrices = lastPriceResults.reduce((all, current) => {
-                if (!all[current.game_mode]) {
-                    all[current.game_mode] = {};
-                }
-                all[current.game_mode][current.item_id] = current;
+                all[current.item_id] ??= {};
+                all[current.item_id][current.game_mode] ??= {};
+                all[current.item_id][current.game_mode][current.currency_id] = current;
                 return all;
             }, {});
 
@@ -323,35 +359,39 @@ const methods = {
                 }
 
                 for (const gameMode of gameModes) {
-                    const fieldPrefix = gameMode.name === 'regular' ? '' : `${gameMode.name}_`;
+                    item.prices[gameMode.name] ??= {};
 
-                    //const lastLowData = lastLowPriceResults.find(row => row.item_id === itemId && row.game_mode === gameMode.value);
-                    const lastData = itemLastPrices[gameMode.value]?.[itemId];
-                    if (lastData) {
-                        item[`${fieldPrefix}lastLowPrice`] = lastData.price;
-                        item[`${fieldPrefix}lastScan`] = lastData.timestamp;
-                    }
+                    for (const currency of currencies) {
+                        const lastData = itemLastPrices[itemId]?.[gameMode.value]?.[currency.id];
+                        if (!lastData) {
+                            continue;
+                        }
+                        item.prices[gameMode.name][currency.short_name] ??= {};
+                        const itemPrices = item.prices[gameMode.name][currency.short_name];
+                        itemPrices.lastLowPrice = lastData.price;
+                        itemPrices.lastScan = lastData.timestamp;
 
-                    let item24hPriceMin = item24hPrices[gameMode.value]?.[itemId];
-                    let item24hPriceAvg = item24hPriceMin;
-                    if (!item24hPriceMin) {
-                        item24hPriceMin = item24hPricesHistorical[gameMode.value]?.[itemId]?.min ?? [];
-                        item24hPriceAvg = item24hPricesHistorical[gameMode.value]?.[itemId]?.avg ?? [];
-                    }
-                    item24hPriceMin.sort((a, b) => a - b);
-                    
-                    item[`${fieldPrefix}avg24hPrice`] = getInterquartileMean(item24hPriceAvg) || lastData?.avg || null;
-                    item[`${fieldPrefix}low24hPrice`] = item24hPriceMin.at(0);
-                    item[`${fieldPrefix}high24hPrice`] = item24hPriceAvg.at(item24hPriceAvg.length - 1);
-    
-                    const itemPriceYesterday = avgPriceYesterday[gameMode.value]?.[itemId] ?? avgPriceHistoricalYesterday[gameMode.value]?.[itemId];
-                    if (!itemPriceYesterday || item[`${fieldPrefix}avg24hPrice`] === 0) {
-                        item[`${fieldPrefix}changeLast48h`] = 0;
-                        item[`${fieldPrefix}changeLast48hPercent`] = 0;
-                    } else {
-                        item[`${fieldPrefix}changeLast48h`] = Math.round(item[`${fieldPrefix}avg24hPrice`] - itemPriceYesterday);
-                        const percentOfDayBefore = item[`${fieldPrefix}avg24hPrice`] / itemPriceYesterday;
-                        item[`${fieldPrefix}changeLast48hPercent`] = Math.round((percentOfDayBefore - 1) * 100 * 100) / 100;
+                        let item24hPriceMin = item24hPrices[itemId]?.[gameMode.value]?.[currency.id];
+                        let item24hPriceAvg = item24hPriceMin;
+                        if (!item24hPriceMin) {
+                            item24hPriceMin = item24hPricesHistorical[itemId]?.[gameMode.value]?.[currency.id]?.min ?? [];
+                            item24hPriceAvg = item24hPricesHistorical[itemId]?.[gameMode.value]?.[currency.id]?.avg ?? [];
+                        }
+                        item24hPriceMin.sort((a, b) => a - b);
+                        
+                        itemPrices.avg24hPrice = getInterquartileMean(item24hPriceAvg) || lastData?.avg || null;
+                        itemPrices.low24hPrice = item24hPriceMin.at(0);
+                        itemPrices.high24hPrice = item24hPriceAvg.at(item24hPriceAvg.length - 1);
+        
+                        const itemPriceYesterday = avgPriceYesterday[itemId]?.[gameMode.value]?.[currency.id] ?? avgPriceHistoricalYesterday[itemId]?.[gameMode.value]?.[currency.id];
+                        if (!itemPriceYesterday || itemPrices.avg24hPrice === 0) {
+                            itemPrices.changeLast48h = 0;
+                            itemPrices.changeLast48hPercent = 0;
+                        } else {
+                            itemPrices.changeLast48h = Math.round(itemPrices.avg24hPrice - itemPriceYesterday);
+                            const percentOfDayBefore = itemPrices.avg24hPrice / itemPriceYesterday;
+                            itemPrices.changeLast48hPercent = Math.round((percentOfDayBefore - 1) * 100 * 100) / 100;
+                        }
                     }
                 }
             }

@@ -37,45 +37,53 @@ class ArchivePricesJob extends DataJob {
     
                 this.logger.log(`Archiving ${gameMode.name} prices for ${archiveDate}`);
     
-                // get minimum and average prices per item during day
+                // get minimum and average prices per item and currency during day
                 const itemPrices = await this.query(`
-                    SELECT item_id, MIN(price) as min_price, AVG(price) as avg_price 
-                    FROM price_data 
+                    SELECT item_id, currency_id, MIN(price) as min_price, AVG(price) as avg_price
+                    FROM price_data
                     WHERE timestamp >= ? AND timestamp < ? + INTERVAL 1 DAY AND game_mode = ?
-                    GROUP BY item_id
+                    GROUP BY item_id, currency_id
                 `, [archiveDate, archiveDate, gameMode.value]);
 
-                // get offer counts for day
+                // get offer counts per item and currency for day
                 const itemOfferCounts = await this.query(`
-                    SELECT item_id, MIN(offer_count) as offer_count_min, ROUND(AVG(offer_count)) as offer_count_avg
+                    SELECT item_id, currency_id, MIN(offer_count) as offer_count_min, ROUND(AVG(offer_count)) as offer_count_avg
                     FROM price_historical
                     WHERE timestamp >= ? AND timestamp < ? + interval 1 DAY AND game_mode = ?
-                    GROUP BY item_id
+                    GROUP BY item_id, currency_id
                 `, [archiveDate, archiveDate, gameMode.value]);
-    
+                const offerCountMap = itemOfferCounts.reduce((all, oc) => {
+                    all[`${oc.item_id}-${oc.currency_id}`] = oc;
+                    return all;
+                }, {});
+
                 // add min and average prices to price archive insert
                 const insertValues = [];
                 for (const itemPrice of itemPrices) {
-                    let offerCountMin, offerCountAvg;
-                    const itemOfferCount = itemOfferCounts.find(oc => oc.item_id === itemPrice.item_id);
-                    if (itemOfferCount) {
-                        offerCountMin = itemOfferCount.offer_count_min;
-                        offerCountAvg = itemOfferCount.offer_count_avg;
-                    }
-                    insertValues.push(itemPrice.item_id, archiveDate, itemPrice.min_price, Math.round(itemPrice.avg_price), offerCountMin, offerCountAvg, gameMode.value);
+                    const itemOfferCount = offerCountMap[`${itemPrice.item_id}-${itemPrice.currency_id}`];
+                    insertValues.push(
+                        itemPrice.item_id,
+                        archiveDate,
+                        itemPrice.min_price,
+                        Math.round(itemPrice.avg_price),
+                        itemOfferCount?.offer_count_min,
+                        itemOfferCount?.offer_count_avg,
+                        gameMode.value,
+                        itemPrice.currency_id,
+                    );
                 }
-    
+
                 // insert archived prices
                 const insertStart = new Date();
                 await this.query(`
                     INSERT INTO price_archive
-                        (item_id, price_date, price_min, price_avg, offer_count_min, offer_count_avg, game_mode)
+                        (item_id, price_date, price_min, price_avg, offer_count_min, offer_count_avg, game_mode, currency_id)
                     VALUES
-                        ${Object.keys(itemPrices).map(() => '(?, ?, ?, ?, ?, ?, ?)').join(', ')}
+                        ${itemPrices.map(() => '(?, ?, ?, ?, ?, ?, ?, ?)').join(', ')}
                     ON DUPLICATE KEY UPDATE
                         price_min=VALUES(price_min), price_avg=VALUES(price_avg)
                 `, insertValues);
-                this.logger.log(`Inserted ${Object.keys(itemPrices).length} ${gameMode.name} archived prices in ${new Date() - insertStart}ms`);
+                this.logger.log(`Inserted ${itemPrices.length} ${gameMode.name} archived prices in ${new Date() - insertStart}ms`);
     
                 // delete the prices we just archived from main price table
                 // can only delete 100k at a time, so need to loop

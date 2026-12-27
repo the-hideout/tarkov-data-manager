@@ -16,6 +16,12 @@ class UpdateHistoricalPricesJob extends DataJob {
     async run() {
         this.kvData = {};
         const priceWindow = new Date(new Date().setDate(new Date().getDate() - historicalPriceDays));
+        const currencies = await this.query('SELECT * FROM currencies');
+        const currencyLabels = currencies.reduce((labels, current) => {
+            labels[current.id] = current.short_name.toUpperCase();
+            return labels;
+        }, {});
+        const currencyRub = currencies.find(c => c.short_name === 'rub');
         for (const gameMode of this.gameModes) {
             this.kvData[gameMode.name] = {};
             let kvName = this.kvName;
@@ -39,6 +45,7 @@ class UpdateHistoricalPricesJob extends DataJob {
             let totalExistingPrices = 0;
             for (const itemId in itemPriceData) {
                 itemPriceData[itemId] = itemPriceData[itemId].filter(oldPrice => {
+                    oldPrice.currency ??= currencyRub.short_name.toUpperCase();
                     if (oldPrice.timestamp > dateCutoff.getTime()) {
                         dateCutoff = new Date(oldPrice.timestamp);
                     }
@@ -54,13 +61,13 @@ class UpdateHistoricalPricesJob extends DataJob {
             this.logger.time('historical-prices-query');
             const historicalPriceData = await this.batchQuery(`
                 SELECT
-                    item_id, timestamp, price_min, price_avg, offer_count
+                    item_id, timestamp, price_min, price_avg, offer_count, currency_id
                 FROM
                     price_historical
                 WHERE
                     timestamp > ? AND
                     game_mode = ?
-                ORDER BY timestamp, item_id
+                ORDER BY timestamp, item_id, currency_id
             `, [dateCutoff, gameMode.value], (batchResult, offset) => {
                 if (batchResult.length === 0 && offset === 0) {
                     this.logger.log(`Retrieved no ${gameMode.name} prices`);
@@ -79,6 +86,7 @@ class UpdateHistoricalPricesJob extends DataJob {
                     price: Math.round(row.price_avg),
                     offerCount: row.offer_count,
                     timestamp: row.timestamp.getTime(),
+                    currency: currencyLabels[row.currency_id],
                 });
             }
     
