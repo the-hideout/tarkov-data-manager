@@ -1,10 +1,9 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 
 // Lists every manual quest override next to the value it replaces, so stale entries can be found
 // before they are removed. It only reads quest data: nothing here changes what gets published.
-// The output goes to dumps, which logged-in users can read on the JSON page. The scanner API can also
-// read it for users with the jsonDownload flag, but that endpoint is turned off in index.mjs.
 // See docs/quest-override-report.md
 
 const files = {
@@ -31,48 +30,34 @@ const instructions = ['keepAllTaskRequirements'];
 // display text that repeats what an ID in the same object already says
 const identifiers = ['id', 'task', 'item', 'trader_id', 'station_id'];
 const labels = [
-    'name', 'shortName', 'item_name', 'trader_name', 'station_name', 'quest_name', 'locationNames', 'base_item_id', 'slot',
+    'name', 'shortName', 'item_name', 'trader_name', 'station_name', 'quest_name', 'locationNames',
 ];
 
-// Copies a value without links and empty fields. Copying matters: later steps edit these objects.
-const clean = (value) => {
-    if (value === null || value === undefined) {
-        return undefined;
-    }
-    if (typeof value === 'string') {
-        return /^https?:/i.test(value) ? undefined : value;
-    }
-    if (typeof value !== 'object') {
-        return value;
-    }
-    if (Array.isArray(value)) {
-        const copy = value.map(clean).filter(v => v !== undefined);
-        return copy.length ? copy : undefined;
-    }
-    const entries = Object.entries(value).map(([key, v]) => [key, clean(v)]).filter(([, v]) => v !== undefined);
-    return entries.length ? Object.fromEntries(entries) : undefined;
-};
+// Snapshot only the compared values. Redaction must not affect equality.
+const clean = value => JSON.parse(JSON.stringify(value ?? null, (_, v) =>
+    typeof v === 'string' && /https?:\/\//i.test(v) ? null : v));
 
-// Text form for comparing, ignoring list order and display labels
-const canonical = (value) => {
+// Only these lists are sets. Reward and objective order can be significant.
+const canonical = (value, field) => {
     if (Array.isArray(value)) {
-        return `[${value.map(canonical).sort().join()}]`;
+        const items = value.map(item => canonical(item));
+        return ['status', 'map_ids'].includes(field) ? items.sort() : items;
     }
     if (value && typeof value === 'object') {
-        const hasId = identifiers.some(key => key in value);
-        const keys = Object.keys(value).filter(key => !hasId || !labels.includes(key)).sort();
-        return `{${keys.map(key => `${key}:${canonical(value[key])}`).join()}}`;
+        const hasId = identifiers.some(key => Object.hasOwn(value, key));
+        const keys = Object.keys(value).filter(key => !hasId || !labels.includes(key));
+        return Object.fromEntries(keys.map(key => [key, canonical(value[key], key)]));
     }
-    return JSON.stringify(value) ?? 'null';
+    return value;
 };
 
-const isSame = (a, b) => canonical(clean(a)) === canonical(clean(b));
+const isSame = (a, b, field) => isDeepStrictEqual(canonical(a, field), canonical(b, field));
 
-const compareValue = (source, override) => {
-    if (isSame(source, override)) {
+const compareValue = (source, override, field) => {
+    if (isSame(source, override, field)) {
         return { result: 'same', source };
     }
-    return { result: clean(source) === undefined ? 'missing' : 'different', source };
+    return { result: source === undefined ? 'missing' : 'different', source };
 };
 
 const unused = (reason, source) => ({ result: 'unused', source, reason });
@@ -81,7 +66,7 @@ const unknown = (reason) => ({ result: 'unknown', reason });
 const compareObjectiveProperty = ({ objectiveId, key, value }, { quest, change }) => {
     const objective = quest.objectives.find(o => o.id === objectiveId);
     if (objective) {
-        return compareValue(objective[key], value);
+        return compareValue(objective[key], value, key);
     }
     if (change.objectivesAdded?.some(o => o.id === objectiveId)) {
         return unknown('This objective is added by another override.');
@@ -103,7 +88,7 @@ const comparisons = {
         if (instructions.includes(key)) {
             return unknown('This is an instruction to the job, not source data.');
         }
-        return compareValue(quest[key], value);
+        return compareValue(quest[key], value, key);
     },
     taskRequirementsAdded: ({ value }, { quest }) => {
         const source = quest.taskRequirements.find(req => req.task === value.task);
@@ -112,8 +97,11 @@ const comparisons = {
         }
         return compareValue(source, value);
     },
-    taskRequirementsRemoved: ({ key }, { quest }) => {
+    taskRequirementsRemoved: ({ key }, { quest, change }) => {
         const source = quest.taskRequirements.find(req => req.task === key);
+        if (!source && change.taskRequirementsAdded?.some(req => req.task === key)) {
+            return unknown('Another override adds this requirement first.');
+        }
         return source ? { result: 'different', source, reason: 'The source still has it.' } : { result: 'same', reason: 'The source does not have it either.' };
     },
     objectivesRemoved: ({ key }, { raw }) => {
@@ -154,12 +142,12 @@ const comparisons = {
     finishRewardsChanged: compareRewards('finishRewards'),
     startRewardsChanged: compareRewards('startRewards'),
     translationKeys: () => unknown('This publishes an existing text and has no value of its own.'),
-    locale: ({ langCode, key, value }, { locales }) => compareValue(locales[langCode]?.[key]?.trim(), value.trim()),
+    locale: ({ langCode, key, value }, { locales }) => compareValue(locales[langCode]?.[key]?.trim(), value),
 };
 
 const rewardId = (reward) => reward.id ?? reward.item ?? reward.trader_id ?? reward.station_id ?? reward.name ?? reward;
 
-// Stale means the job would publish the same without the override, in every mode that has the quest
+// Flag candidates for manual review only.
 const isStale = (modes) => {
     const found = Object.values(modes).map(({ result }) => result).filter(result => result !== 'absent');
     return found.length > 0 && found.every(result => result === 'same' || result === 'unused');
@@ -234,7 +222,7 @@ const isStacked = ({ kind, type, objectiveId, key }, change) => {
         startRewardsChanged: 'startRewards',
     }[kind];
     return !!(change.propertiesChanged && field in change.propertiesChanged) ||
-        (kind === 'finishRewardsAdded' && type in (change.finishRewardsChanged ?? {})) ||
+        (kind === 'finishRewardsChanged' && type in (change.finishRewardsAdded ?? {})) ||
         (kind === 'objectivePropertiesChanged' && key in (change.objectivesChanged?.[objectiveId] ?? {}));
 };
 
@@ -244,7 +232,7 @@ class QuestOverrideReport {
         this.overrides = structuredClone({ changed, gameMode, missing });
         this.logger = logger;
         this.modes = {};
-        this.quests = {};
+        this.quests = Object.create(null);
     }
 
     // A problem in the report must never stop the quest job
@@ -293,7 +281,9 @@ class QuestOverrideReport {
             try {
                 if (skipReason) {
                     comparison = unused(skipReason);
-                } else if (!comparisons[override.kind]) {
+                } else if (file === files.gameMode && Object.hasOwn(base, override.kind)) {
+                    comparison = unknown('Removing this mode section would restore the base override.');
+                } else if (!Object.hasOwn(comparisons, override.kind)) {
                     comparison = unknown(`This report does not cover ${override.kind}.`);
                 } else {
                     comparison = compare(override, change);
@@ -320,8 +310,8 @@ class QuestOverrideReport {
         // an override can hold another value in each mode, so it is listed with the result
         row.modes[this.mode] = {
             result,
-            source: clean(source) ?? null,
-            override: clean(override.value) ?? null,
+            source: clean(source),
+            override: clean(override.value),
             reason,
         };
     }
@@ -355,7 +345,7 @@ class QuestOverrideReport {
     }
 
     build() {
-        const quests = {};
+        const quests = Object.create(null);
         const modeSummary = {};
         for (const mode in this.modes) {
             modeSummary[mode] = { ...this.modes[mode], results: {} };
@@ -380,7 +370,7 @@ class QuestOverrideReport {
             about: {
                 source: 'Quest data as the job received it for the mode, before any override. If several sources were merged, this is the merged value.',
                 results,
-                stale: 'The result is same or unused in every mode that has the quest, so the override looks safe to remove as of this run.',
+                stale: 'The result is same or unused in every mode that has the quest, so review it for possible removal.',
             },
             summary: { total, stale, modes: modeSummary },
             quests,
@@ -390,8 +380,10 @@ class QuestOverrideReport {
     async write(folder) {
         try {
             const report = this.build();
-            await fs.mkdir(folder, { recursive: true });
-            await fs.writeFile(path.join(folder, 'quest_override_report.json'), JSON.stringify(report, null, 4));
+            // The JSON page and scanner API serve top-level dump files.
+            const directory = path.join(folder, 'private');
+            await fs.mkdir(directory, { recursive: true, mode: 0o700 });
+            await fs.writeFile(path.join(directory, 'quest_override_report.json'), JSON.stringify(report, null, 4), { mode: 0o600 });
             this.logger.log(`Quest override report: ${report.summary.stale} of ${report.summary.total} overrides look stale`);
         } catch (error) {
             this.logger.warn(`Quest override report could not be written: ${error.message}`);

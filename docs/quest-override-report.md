@@ -1,6 +1,6 @@
 # Quest override report
 
-The quest job writes `dumps/quest_override_report.json`. It lists every manual override in these files next to the value the source had before the override was applied:
+The quest job writes `dumps/private/quest_override_report.json`. It compares manual overrides in these files with the source data for each applicable mode:
 
 - `data/changed_quests.json`
 - `data/changed_quests_game_mode.json`
@@ -10,7 +10,7 @@ Use it to see which entries are still needed before removing them. The report do
 
 ## Reading it
 
-Each override has one result per game mode:
+Each override has one result per applicable game mode:
 
 | Result | Meaning |
 | --- | --- |
@@ -38,18 +38,13 @@ Each override has one result per game mode:
 ## Limits
 
 - `source` is the quest data as the job received it. If several sources were merged, it is the merged value and the report cannot say which source it came from.
-- Values are compared right before the overrides. Later steps can still change them, for example a minimum level raised by a required quest.
-- List order and display names are ignored when an ID says the same thing.
-- When two overrides in one entry change the same field, the second one is `unknown`.
+- The job compares formatted values before applying field overrides. Objective removals and ID changes use raw conditions because the formatter already applies them. Later steps can still change them, for example a minimum level raised by a required quest.
+- Status and map ID lists ignore order. Display labels are ignored on objects with identifiers.
+- Overlapping changes can be `unknown`, including a mode section that masks a base section.
 - `cachedSource: true` in the summary means the download failed and the job used the previous source for that mode.
 - `removed_quests.json` and the needed keys are not covered.
 - Before removing a quest from `changed_quests.json`, check `changed_quests_game_mode.json`. Its entries only work while the quest is in both files.
 
 ## Who can see it
 
-The source is private, and the job does not upload the report to the public API. These users can read files in `dumps`:
-
-- Anyone who can log in to the data manager, on the JSON page.
-- Scanner users with the `jsonDownload` flag, through the scanner API's `json` request. That endpoint is currently turned off in `index.mjs`, so this only applies if it is turned back on.
-
-The report only holds overridden fields, without links or whole quests, so a maintainer can choose to share it.
+The report contains private source data. Read it on the manager host under `src/tarkov-data-manager/dumps/private/` with the job account. The JSON page and scanner API only serve top-level files. The job does not upload this report. Review individual values before sharing them.

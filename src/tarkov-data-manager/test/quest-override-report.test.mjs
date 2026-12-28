@@ -62,7 +62,7 @@ test('properties are listed with the source value and the override', () => {
     });
     assert.deepEqual(rows['propertiesChanged.minPlayerLevel'], { result: 'same', source: 10, override: 10, reason: undefined });
     assert.deepEqual(rows['propertiesChanged.experience'], { result: 'different', source: 500, override: 900, reason: undefined });
-    assert.deepEqual(rows['propertiesChanged.failConditions'], { result: 'missing', source: null, override: [{ id: 'fail' }], reason: undefined });
+    assert.deepEqual(rows['propertiesChanged.failConditions'], { result: 'different', source: [], override: [{ id: 'fail' }], reason: undefined });
     assert.equal(rows['propertiesChanged.taskRequirements'].result, 'same');
     assert.equal(rows['propertiesChanged.keepAllTaskRequirements'].result, 'unknown');
 });
@@ -142,7 +142,7 @@ test('reward changes', () => {
     assert.equal(rows['finishRewardsChanged.skillLevelReward'].result, 'different');
     assert.equal(rows['finishRewardsChanged.items.ammo.count'].result, 'same');
     assert.equal(rows['finishRewardsChanged.items.gone.count'].result, 'unused');
-    assert.equal(rows['startRewardsChanged.traderStanding'].result, 'missing');
+    assert.equal(rows['startRewardsChanged.traderStanding'].result, 'different');
 });
 
 test('texts are compared per language', () => {
@@ -175,7 +175,7 @@ test('each mode keeps its own source and result', () => {
     assert.equal(level.stale, false);
     assert.deepEqual(Object.keys(rows['propertiesChanged.experience'].modes), ['regular']);
     assert.equal(rows['propertiesChanged.experience'].file, 'changed_quests_game_mode.json');
-    assert.equal(rows['propertiesChanged.experience'].stale, true);
+    assert.equal(rows['propertiesChanged.experience'].stale, false);
     assert.equal(rows['taskRequirementsRemoved.gone'].stale, true);
     assert.equal(rowsOf(report, 'other')['propertiesChanged.experience'].modes.regular.result, 'unused');
 });
@@ -219,6 +219,7 @@ test('the report neither changes its input nor follows later changes', () => {
 test('links and other source fields stay out of the report', () => {
     const report = create({ changed: { quest: { wikiLink: 'x', propertiesChanged: { image: 'https://example.com/override.png', experience: 1 } } } });
     addMode(report, 'regular', [quest({ image: 'https://example.com/source.png', private: 'secret' })]);
+    assert.equal(rowsOf(report)['propertiesChanged.image'].stale, false);
     const text = JSON.stringify(report.build());
     assert.doesNotMatch(text, /https?:/);
     assert.doesNotMatch(text, /secret|ammo|objective/);
@@ -244,10 +245,40 @@ test('the report is written to the folder, and a write error is only logged', as
     addMode(report, 'regular');
     report.usedCachedSource();
     await report.write(folder);
-    const file = path.join(folder, 'quest_override_report.json');
+    assert.deepEqual(await fs.readdir(folder), ['private']);
+    const file = path.join(folder, 'private', 'quest_override_report.json');
+    if (process.platform !== 'win32') assert.equal((await fs.stat(file)).mode & 0o077, 0);
     const written = JSON.parse(await fs.readFile(file, 'utf8'));
     assert.deepEqual(written.summary, { total: 1, stale: 1, modes: { regular: { cachedSource: true, results: { same: 1 } } } });
 
     await report.write(file);
     assert.match(report.logger.messages.at(-1), /^warn: .*could not be written/);
+});
+
+test('missing fields differ from empty lists and null, and list order matters for rewards', () => {
+    const rows = compare({ propertiesChanged: { a: [], b: null, rewards: [1, 2] } }, { quests: [quest({ rewards: [2, 1] })] });
+    assert.equal(rows['propertiesChanged.a'].result, 'missing');
+    assert.equal(rows['propertiesChanged.b'].result, 'missing');
+    assert.equal(rows['propertiesChanged.rewards'].result, 'different');
+});
+
+test('a mode override can mask a different base value even when it matches the source', () => {
+    const report = create({
+        changed: { quest: { propertiesChanged: { experience: 900 } } },
+        gameMode: { quest: { regular: { propertiesChanged: { experience: 500 } } } },
+    });
+    addMode(report, 'regular');
+    const row = report.build().quests.quest.overrides.find(row => row.file === 'changed_quests_game_mode.json');
+    assert.equal(row.stale, false);
+});
+
+test('later changes to added requirements and rewards are not called stale', () => {
+    const rows = compare({
+        taskRequirementsAdded: [{ task: 'new' }],
+        taskRequirementsRemoved: [{ id: 'new' }],
+        finishRewardsAdded: { items: [{ item: 'new', count: 1 }] },
+        finishRewardsChanged: { items: { new: { count: 2 } } },
+    });
+    assert.equal(rows['taskRequirementsRemoved.new'].result, 'unknown');
+    assert.equal(rows['finishRewardsChanged.items.new.count'].result, 'unknown');
 });
