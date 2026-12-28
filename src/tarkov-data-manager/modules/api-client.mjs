@@ -121,6 +121,11 @@ class ApiClient {
         }
         const newJson = await this.request(options);
         this.writeToCache(options.cachedName, JSON.stringify(newJson, null, 4));
+        // Only store the ETag once the matching body is safely in the cache,
+        // otherwise a failed download/write leaves the ETag ahead of the cached data
+        if (options.responseEtag) {
+            await setEtag(this.buildUrl(options).toString(), options.responseEtag);
+        }
         return newJson;
     }
 
@@ -137,6 +142,7 @@ class ApiClient {
             options.headers['If-None-Match'] = etag;
         }
         Object.assign(options.headers, this.headers);
+        delete options.responseEtag;
         try {
             const response = await fetch(requestURL, {
                 method: options.method ?? 'GET',
@@ -163,13 +169,10 @@ class ApiClient {
                 }
                 return Promise.reject(new Error(`${response.status} ${response.statusText}`));
             }
-            const responseEtag = response.headers.get('etag');
-            if (responseEtag) {
-                //console.log('responseEtag', responseEtag);
-                setEtag(requestURL.toString(), responseEtag);
-            }
             if (response.headers.get('content-type')?.includes('application/json')) {
-                return await response.json();
+                const json = await response.json();
+                options.responseEtag = response.headers.get('etag') ?? undefined;
+                return json;
             }
             return response;
         } catch (error) {
