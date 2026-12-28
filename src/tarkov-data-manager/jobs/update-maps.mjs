@@ -333,7 +333,7 @@ class UpdateMapsJob extends DataJob {
                 }).filter(Boolean) ?? [];
                 mapData.padlocks = mapDetails?.padlocks?.map(padlock => {
                     return {
-                        //id: padlock.name,
+                        id: this.getId(id, { location: padlock.location }),
                         ...padlock.location,
                     };
                 }).filter(Boolean) ?? [];

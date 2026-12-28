@@ -14,6 +14,9 @@ const emptyData = {
     quest_items: [],
     spawns: [],
     path_destinations: [],
+    padlocks: [],
+    un_door_blockers: [],
+    modes: {},
 };
 
 const excludedExtracts = {
