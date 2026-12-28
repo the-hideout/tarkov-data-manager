@@ -4,6 +4,14 @@ const gettingAcquainted = '625d700cc48e6c62a440fab5';
 const theOtherSide = '6a88255e8636c03a2d09ba37';
 const knockKnock = '625d7005a4eb80027c4f2e09';
 
+// Modes that use the reworked access chain. Seasonal is left out because there is
+// no evidence for its current (1.4) quests. It keeps its own data and calculation.
+const accessModes = ['regular', 'pve'];
+
+export function hasLightkeeperAccessChain(gameMode) {
+    return accessModes.includes(gameMode);
+}
+
 // Reviewed To the Light templates only. The order here does not define unlocks.
 // https://github.com/the-hideout/tarkov-data-manager/issues/886
 const accessIds = [
