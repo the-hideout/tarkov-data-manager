@@ -74,9 +74,12 @@ const compareObjectiveProperty = ({ objectiveId, key, value }, { quest, change }
     return unused('The source quest does not have this objective.');
 };
 
+// The job fills these fields on added rewards and replacement offers.
+const rewardDefaults = reward => ({ ...reward, contains: reward.contains ?? [], attributes: reward.attributes ?? [] });
+
 const compareRewards = (rewardsKey) => ({ type, itemId, key, value }, { quest }) => {
     if (!itemId) {
-        return compareValue(quest[rewardsKey][type], value);
+        return compareValue(quest[rewardsKey][type], type === 'offerUnlock' ? value.map(rewardDefaults) : value);
     }
     const reward = quest[rewardsKey].items.find(r => r.item === itemId);
     return reward ? compareValue(reward[key], value) : unused('The source quest does not give this item.');
@@ -132,7 +135,8 @@ const comparisons = {
             return unused('This trader is not available in this mode.');
         }
         const rewards = quest.finishRewards[type] ?? [];
-        const equal = rewards.find(r => isSame(r, value));
+        const added = rewardDefaults(value);
+        const equal = rewards.find(r => isSame(r, added));
         if (equal) {
             return { result: 'same', source: equal, reason: 'The source already gives it, so it is published twice.' };
         }

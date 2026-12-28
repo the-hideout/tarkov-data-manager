@@ -23,7 +23,7 @@ const quest = (values = {}) => ({
     finishRewards: {
         items: [{ item: 'ammo', item_name: 'Ammo', count: 60 }],
         traderStanding: [],
-        offerUnlock: [{ id: 'offer', trader_id: 'trader', level: 2, item: 'gun' }],
+        offerUnlock: [{ id: 'offer', trader_id: 'trader', level: 2, item: 'gun', contains: [], attributes: [] }],
         skillLevelReward: [{ name: 'Strength', level: 1 }],
         traderUnlock: [],
     },
@@ -281,4 +281,22 @@ test('later changes to added requirements and rewards are not called stale', () 
     });
     assert.equal(rows['taskRequirementsRemoved.new'].result, 'unknown');
     assert.equal(rows['finishRewardsChanged.items.new.count'].result, 'unknown');
+});
+
+test('reward comparisons apply job defaults and preserve contained item slots', () => {
+    const ammo = { item: 'ammo', count: 60 };
+    const offer = { id: 'offer', trader_id: 'trader', item: 'gun' };
+    const source = quest({ finishRewards: {
+        items: [{ ...ammo, contains: [], attributes: [] }],
+        offerUnlock: [{ ...offer, contains: [{ item: 'scope', slot: 'top' }], attributes: [] }],
+    } });
+    const rows = compare({ finishRewardsAdded: { items: [ammo], offerUnlock: [
+        { ...offer, contains: [{ item: 'scope', slot: 'side' }], attributes: [] },
+    ] } }, { quests: [source] });
+    assert.equal(rows['finishRewardsAdded.offerUnlock.0'].result, 'different');
+    assert.equal(rows['finishRewardsAdded.items.0'].result, 'same');
+    const replacement = compare({ finishRewardsChanged: { offerUnlock: [
+        { ...offer, contains: [{ item: 'scope', slot: 'top' }] },
+    ] } }, { quests: [source] });
+    assert.equal(replacement['finishRewardsChanged.offerUnlock'].result, 'same');
 });
