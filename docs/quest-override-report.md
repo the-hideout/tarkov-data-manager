@@ -47,4 +47,9 @@ Each override has one result per game mode:
 
 ## Who can see it
 
-The source is private. The `dumps` folder is only served by the login-protected JSON page and is not uploaded to the public API. The report only holds overridden fields, without links or whole quests, so a maintainer can choose to share it.
+The source is private, and the job does not upload the report to the public API. These users can read files in `dumps`:
+
+- Anyone who can log in to the data manager, on the JSON page.
+- Scanner users with the `jsonDownload` flag, through the scanner API's `json` request. That endpoint is currently turned off in `index.mjs`, so this only applies if it is turned back on.
+
+The report only holds overridden fields, without links or whole quests, so a maintainer can choose to share it.

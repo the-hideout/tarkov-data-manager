@@ -3,7 +3,8 @@ import path from 'node:path';
 
 // Lists every manual quest override next to the value it replaces, so stale entries can be found
 // before they are removed. It only reads quest data: nothing here changes what gets published.
-// The output goes to dumps, which is only served by the login-protected JSON page.
+// The output goes to dumps, which logged-in users can read on the JSON page. The scanner API can also
+// read it for users with the jsonDownload flag, but that endpoint is turned off in index.mjs.
 // See docs/quest-override-report.md
 
 const files = {
