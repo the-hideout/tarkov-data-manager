@@ -4,6 +4,7 @@ import path from 'node:path';
 import tarkovChanges from './tarkov-data-tarkov-changes.mjs';
 import tarkovBot from './tarkov-bot.mjs';
 import spt from './tarkov-data-spt.mjs';
+import { withLightkeeperAccess } from './lightkeeper.mjs';
 import tarkovDevData from './tarkov-data-tarkov-dev.mjs';
 import sp from './tarkov-data-sp.mjs';
 import mData from './tarkov-data-md.mjs';
@@ -190,15 +191,8 @@ const dataFunctions = {
         return mainDataSource.prestige(options);
     },
     quests: async (options = defaultOptions) => {
-        const promises = [tarkovDevData.quests(options)];
-        if (options.gameMode === 'pve') {
-            promises.push(spt.quests(options));
-        } else {
-            promises.push(Promise.resolve({}));
-        }
-        const results = await Promise.all(promises);
-        const [devQuests, sptQuests] = results;
-        return Object.assign(devQuests, sptQuests);
+        const quests = await tarkovDevData.quests(options);
+        return withLightkeeperAccess(quests, spt.lightkeeperQuests);
     },
     questConfig: (options = defaultOptions) => {
         return spt.questConfig(options);

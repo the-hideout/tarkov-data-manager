@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import tarkovChanges from './tarkov-data-tarkov-changes.mjs';
 import discordWebhook from './webhook.mjs';
 import dataOptions from './data-options.mjs';
-import getIsoLocale from './get-iso-locale.mjs';
+import { selectLightkeeperTemplates } from './lightkeeper.mjs';
 
 const sptPath = 'https://github.com/SP-Tushonka/server-csharp/raw/refs/heads/{branch}/';
 const sptAssetsPathStub = 'Libraries/SPTushonka.Server.Assets/SPT_Data/';
@@ -111,7 +111,7 @@ const setBranch = async () => {
 
 const downloadJson = async (fileName, path, download = false, writeFile = true, saveElement = false) => {
     if (download) {
-        if (!branch) {
+        if (!branch && path.includes('{branch}')) {
             await setBranch();
         }
         const response = await fetch(path.replace('{branch}', branch));
@@ -130,7 +130,7 @@ const downloadJson = async (fileName, path, download = false, writeFile = true, 
             }
             return returnValue;
         }
-        if (response.status === 404) {
+        if (response.status === 404 && path.includes('{branch}')) {
             const oldBranch = branch;
             await setBranch();
             if (oldBranch !== branch) {
@@ -280,6 +280,10 @@ const lfsDownload = async (oid, size) => {
     return response.text();
 };
 
+// EFT 1.3.5.1. Keep the reviewed quest snapshot separate from moving branch caches.
+const lightkeeperRevision = 'e29211caea9e0fca37bba4c7ae0faf9b56fb35a0';
+let lightkeeperTemplates;
+
 const tarkovSpt = {
     achievements: (options = defaultOptions) => {
         const { download } = merge(options);
@@ -316,28 +320,13 @@ const tarkovSpt = {
         }
         return locales;
     },
-    quests: (options = defaultOptions) => {
-        const { download } = merge(options);
-        return downloadJson('quests.json', `${sptDataPath}templates/quests.json`, download).then(data =>{
-            for (const quest of Object.values(data)) {
-                for (const conditionType in quest.conditions) {
-                    for (const condition in quest.conditions[conditionType]) {
-                        if (condition.zoneId) {
-                            condition.zoneIds = [condition.zoneId];
-                            delete condition.zoneId;
-                        }
-                    }
-                }
-                for (const eftLocale in quest.localization) {
-                    const isoLocale = getIsoLocale(eftLocale);
-                    if (isoLocale === eftLocale) {
-                        continue;
-                    }
-                    quest.localization[isoLocale] = quest.localization[eftLocale];
-                    delete quest.localization[eftLocale];
-                }
-            }
-        });
+    lightkeeperQuests: async () => {
+        if (!lightkeeperTemplates) {
+            const url = `https://github.com/SP-Tushonka/server-csharp/raw/${lightkeeperRevision}/${sptDataPathStub}templates/quests.json`;
+            const quests = await downloadJson(`quests-${lightkeeperRevision}.json`, url);
+            lightkeeperTemplates = selectLightkeeperTemplates(quests);
+        }
+        return lightkeeperTemplates;
     },
     questConfig: (options = defaultOptions) => {
         const { download } = merge(options);
