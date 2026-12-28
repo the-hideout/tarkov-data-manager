@@ -2,7 +2,9 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 import sharp from 'sharp';
+import { GetObjectCommand } from '@aws-sdk/client-s3';
 
+import { assertQuestCoverage } from '../modules/quest-coverage.mjs';
 import DataJob from '../modules/data-job.mjs';
 import remoteData from '../modules/remote-data.mjs';
 import tarkovData from '../modules/tarkov-data.mjs';
@@ -139,8 +141,7 @@ class UpdateQuestsJob extends DataJob {
                     this.logger.warn(`Skipping quest ${this.locales.en[`${questId} name`]} ${questId} - removed`);
                     continue;
                 }
-                const eventQuestConfig = this.questConfig.eventQuests[questId];
-                if (new Date() >= eventQuestConfig?.endTimestamp) {
+                if (this.isExpiredEvent(questId)) {
                     this.logger.warn(`Skipping quest ${this.locales.en[`${questId} name`]} ${questId} - event quest`);
                     continue;
                 }
@@ -674,12 +675,7 @@ class UpdateQuestsJob extends DataJob {
 
             quests.locale = this.kvData.locale;
 
-            let kvName = this.kvName;
-            if (gameMode.name !== 'regular') {
-                kvName += `_${gameMode.name}`;
-            }
-            await this.cloudflarePut(quests, kvName);
-            await this.updateStaticApi(quests, gameMode.name);
+            await this.publishQuests(quests, gameMode.name);
 
             this.logger.success(`Finished processing ${quests.Task.length} quests`);
         }
@@ -2346,6 +2342,35 @@ class UpdateQuestsJob extends DataJob {
             return 'marathon Name';
         }
         return `ExpBonus${stat}`;
+    }
+
+    isExpiredEvent(questId) {
+        return Date.now() >= this.questConfig.eventQuests[questId]?.endTimestamp;
+    }
+
+    async publishQuests(quests, mode) {
+        // Read the last published object directly. A cached response or a local
+        // dump from an unsuccessful upload may describe a different task set.
+        const key = `${mode}/tasks`;
+        let previous;
+        try {
+            const { Body } = await cloudflare.s3Client.send(new GetObjectCommand({
+                Bucket: cloudflare.buckets.jsonApi.name,
+                Key: key,
+            }), { abortSignal: this.abortController.signal });
+            previous = JSON.parse(await Body.transformToString()).data?.tasks;
+        } catch (cause) {
+            throw new Error(`Cannot verify ${key} against the published data: ${cause.message}`, { cause });
+        }
+
+        assertQuestCoverage(mode, previous, quests.Task, id =>
+            this.removedQuests[id] || skipQuests.includes(id) || this.isExpiredEvent(id)
+        );
+
+        // cloudflarePut also writes the local dump consumed by other jobs.
+        const kvName = mode === 'regular' ? this.kvName : `${this.kvName}_${mode}`;
+        await this.cloudflarePut(quests, kvName);
+        await this.updateStaticApi(quests, mode);
     }
 
     getObjectiveZones(obj) {

@@ -47,6 +47,20 @@ The Tarkov Data Manager can be run locally without Docker by running the followi
 
 ![local example](docs/assets/data-manager-example.png)
 
+### Quest publication
+
+Before writing each mode's quest dump or static API, `update-quests` reads
+`<mode>/tasks` from the configured JSON API bucket. The job needs read access
+and an existing, valid snapshot for each mode. Seed a new bucket or mode with
+a verified snapshot before its first run.
+
+If a previously published quest ID disappears, the job stops before writing
+that mode. Earlier modes may already have updated. Check the reported IDs,
+source data and prerequisite filtering. The job allows explicit removals in
+`removed_quests.json`, manual skips and expired events. Check dependent quests
+separately before retiring a prerequisite. A failed baseline read also stops
+the job. Restore access or the last known good snapshot and rerun.
+
 ## Running locally with Docker 🐳
 
 > This is the suggested option for local development
