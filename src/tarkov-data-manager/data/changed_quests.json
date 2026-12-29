@@ -215,14 +215,6 @@
             }
         }
     },
-    "59675d6c86f7740a842fc482": {
-        "name": "Ice Cream Cones",
-        "objectivePropertiesChanged": {
-            "5a3fbe3a86f77414422e0d9b": {
-                "zoneKeys": ["bunker1"]
-            }
-        }
-    },
     "673f4e956f1b89c7bc0f56ef": {
         "name": "Hot Wheels",
         "propertiesChanged": {
@@ -630,7 +622,6 @@
     },
     "675c15fbf7da9792a4059871": {
         "name": "Provide Viewership",
-        "note": "added to trigger game mode change",
         "locale": {
             "de": {
                 "675c15fbf7da9792a4059871 name": "Für Zuschauer sorgen",
