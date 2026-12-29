@@ -3,37 +3,12 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 
 import sleep from './sleep.js';
-import dbConnection from './db-connection.mjs';
 
-const getEnv = () => {
-    return process.env.NODE_ENV ?? 'dev';
-};
-
-const getEtag = async (url) => {
-    const hash = crypto.hash('sha256', url);
-    const results = await dbConnection.query('SELECT * FROM resource_etag WHERE path_hash = ? AND env = ?', [hash, getEnv()]);
-    if (!results.length) {
-        return;
-    }
-    return results[0].etag;
-};
-
-const setEtag = async (url, etag) => {
-    const hash = crypto.hash('sha256', url);
-    const result = await dbConnection.query(`
-        INSERT INTO resource_etag (path_hash, etag, env)
-        VALUES (?, ?, ?)
-        ON DUPLICATE KEY UPDATE
-            etag = ?
-    `, [hash, etag, getEnv(), etag]);
-    //console.log('setEtag', result);
-};
-
-const clearEtag = async (url) => {
-    const hash = crypto.hash('sha256', url);
-    const result = await dbConnection.query('DELETE FROM resource_etag WHERE path_hash = ? AND env = ?', [hash, getEnv()]);
-    //console.log('clearEtag', result);
-};
+// Bind a validator to the exact local JSON, request URL and environment.
+// Older caches without metadata get one unconditional refresh.
+function cacheKey(url) {
+    return crypto.hash('sha256', JSON.stringify([process.env.NODE_ENV ?? 'dev', url.href]));
+}
 
 class ApiClient {
     constructor(options = {}) {
@@ -72,7 +47,29 @@ class ApiClient {
 
     writeToCache(filename, content) {
         this.ensureCachePath();
-        fs.writeFileSync(this.cachePath(filename), content);
+        const target = this.cachePath(filename);
+        const temporary = `${target}.${crypto.randomUUID()}.tmp`;
+        try {
+            fs.writeFileSync(temporary, content);
+            fs.renameSync(temporary, target);
+        } finally {
+            fs.rmSync(temporary, { force: true });
+        }
+    }
+
+    getValidator(filename, url) {
+        try {
+            const metadata = JSON.parse(fs.readFileSync(this.cachePath(`${filename}.etag`)));
+            if (metadata?.key !== cacheKey(url) || typeof metadata.etag !== 'string' || !metadata.etag) {
+                return;
+            }
+            const body = fs.readFileSync(this.cachePath(filename));
+            if (metadata.hash === crypto.hash('sha256', body)) {
+                return { etag: metadata.etag, body };
+            }
+        } catch (error) {
+            if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error;
+        }
     }
 
     buildUrl(options = {}) {
@@ -119,28 +116,38 @@ class ApiClient {
                 options.notCached = true;
             }
         }
-        const newJson = await this.request(options);
-        this.writeToCache(options.cachedName, JSON.stringify(newJson, null, 4));
-        return newJson;
+        const url = this.buildUrl(options);
+        const cached = this.getValidator(options.cachedName, url);
+        const result = await this.request(options, url, cached);
+        if (result.notModified) return JSON.parse(cached.body);
+        if (result.response) return result.response;
+
+        const content = JSON.stringify(result.data, null, 4);
+        this.writeToCache(options.cachedName, content);
+        const metadata = `${options.cachedName}.etag`;
+        if (result.etag) {
+            this.writeToCache(metadata, JSON.stringify({
+                key: cacheKey(url),
+                hash: crypto.hash('sha256', content),
+                etag: result.etag,
+            }));
+        } else {
+            fs.rmSync(this.cachePath(metadata), { force: true });
+        }
+        return result.data;
     }
 
-    async request(options = {}) {
+    async request(options, requestURL, cached) {
         options.attempt ??= 0;
         options.retryLimit ??= 10;
         const timeout = options.timeout ?? 60000;
-        const requestURL = this.buildUrl(options);
-        const etag = await getEtag(requestURL.toString());
-        //console.log(requestURL.toString(), etag);
-        options.headers ??= {};
-        delete options.headers['If-None-Match'];
-        if (etag) {
-            options.headers['If-None-Match'] = etag;
-        }
-        Object.assign(options.headers, this.headers);
+        const headers = new Headers({ ...options.headers, ...this.headers });
+        headers.delete('If-None-Match');
+        if (cached) headers.set('If-None-Match', cached.etag);
         try {
             const response = await fetch(requestURL, {
                 method: options.method ?? 'GET',
-                headers: options.headers,
+                headers,
                 timeout: {
                     request: 60000,
                 },
@@ -149,13 +156,9 @@ class ApiClient {
                     AbortSignal.timeout(timeout),
                 ].filter(Boolean)),
             });
-            if (response.status === 304) {
-                try {
-                    return this.getCached(options);
-                } catch (cachedError) {
-                    await clearEtag(requestURL.toString());
-                    return this.request(options);
-                }
+            // Use the snapshot we validated even if another refresh replaced the file.
+            if (response.status === 304 && cached) {
+                return { notModified: true };
             }
             if (!response.ok) {
                 if (response.status === 404) {
@@ -163,22 +166,17 @@ class ApiClient {
                 }
                 return Promise.reject(new Error(`${response.status} ${response.statusText}`));
             }
-            const responseEtag = response.headers.get('etag');
-            if (responseEtag) {
-                //console.log('responseEtag', responseEtag);
-                setEtag(requestURL.toString(), responseEtag);
-            }
             if (response.headers.get('content-type')?.includes('application/json')) {
-                return await response.json();
+                return { data: await response.json(), etag: response.headers.get('etag') };
             }
-            return response;
+            return { response };
         } catch (error) {
             if (options.attempt >= options.retryLimit) {
                 return Promise.reject(error);
             }
             options.attempt++;
             await sleep(1000, options.signal);
-            return this.request(options);
+            return this.request(options, requestURL, cached);
         }
     }
 }
