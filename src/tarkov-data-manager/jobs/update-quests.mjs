@@ -11,6 +11,7 @@ import presetData from '../modules/preset-data.mjs';
 import tarkovDevData from '../modules/tarkov-data-tarkov-dev.mjs';
 import { createAndUploadFromSource } from '../modules/image-create.mjs';
 import cloudflare from '../modules/cloudflare.mjs';
+import QuestOverrideReport from '../modules/quest-override-report.mjs';
 
 class UpdateQuestsJob extends DataJob {
     constructor(options) {
@@ -91,10 +92,17 @@ class UpdateQuestsJob extends DataJob {
         }, {});
 
         const missingImages = new Set();
+        this.overrideReport = new QuestOverrideReport({
+            changed: this.changedQuestsOriginal,
+            gameMode: this.changedQuestsGameMode,
+            missing: this.missingQuests,
+            logger: this.logger,
+        });
 
         const allQuests = {};
         for (const gameMode of this.gameModes) {
             this.questMode = 'tasks';
+            this.overrideReport.startMode(gameMode.name);
             this.changedQuests = {};
             for (const id in this.changedQuestsOriginal) {
                 this.changedQuests[id] = {
@@ -121,6 +129,7 @@ class UpdateQuestsJob extends DataJob {
                 tarkovData.quests({gameMode: gameMode.name, download: true}).catch(error => {
                     this.logger.error('Error getting quests');
                     this.logger.error(error);
+                    this.overrideReport.usedCachedSource();
                     return tarkovData.quests({gameMode: gameMode.name, download: false});
                 }),
                 tarkovData.traders({gameMode: gameMode.name}),
@@ -309,6 +318,8 @@ class UpdateQuestsJob extends DataJob {
                     }
                 }
             }
+
+            this.overrideReport.finishMode(this.rawQuestData);
 
             for (const changedId in this.changedQuests) {
                 if (!this.changedQuests[changedId].objectiveIdsChanged) {
@@ -688,6 +699,7 @@ class UpdateQuestsJob extends DataJob {
             this.logger.warn(`${missingImages.size} quests are missing images`);
         }
         await fs.writeFile('./cache/quests_missing_images.json', JSON.stringify([...missingImages], null, 4));
+        await this.overrideReport.write(path.join(import.meta.dirname, '..', this.writeFolder));
 
         return allQuests;
     }
@@ -1309,6 +1321,13 @@ class UpdateQuestsJob extends DataJob {
         }
         //if (this.missingQuests[questData.id]) delete this.missingQuests[questData.id];
     
+        this.overrideReport.addQuest({
+            quest: questData,
+            raw: quest,
+            locales: this.locales,
+            traders: this.rawTraders,
+            isStory: !!options.chapter,
+        });
         if (this.changedQuests[questData.id]) {
             if (this.changedQuests[questData.id].propertiesChanged) {
                 for (const key of Object.keys(this.changedQuests[questData.id].propertiesChanged)) {
