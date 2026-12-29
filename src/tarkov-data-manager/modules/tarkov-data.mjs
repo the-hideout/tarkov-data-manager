@@ -190,8 +190,9 @@ const dataFunctions = {
         return mainDataSource.prestige(options);
     },
     quests: async (options = defaultOptions) => {
+        options = dataOptions.merge(options);
         const promises = [tarkovDevData.quests(options)];
-        if (options.gameMode === 'pve') {
+        if (options.gameMode !== 'regular') {
             promises.push(spt.quests(options));
         } else {
             promises.push(Promise.resolve({}));

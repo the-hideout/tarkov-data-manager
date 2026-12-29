@@ -8,16 +8,45 @@ import discordWebhook from './webhook.mjs';
 import dataOptions from './data-options.mjs';
 import getIsoLocale from './get-iso-locale.mjs';
 
-const sptPath = 'https://github.com/SP-Tushonka/server-csharp/raw/refs/heads/{branch}/';
-const sptAssetsPathStub = 'Libraries/SPTushonka.Server.Assets/SPT_Data/';
-const sptDataPathStub = `${sptAssetsPathStub}database/`;
-const sptConfigPathStub = `${sptAssetsPathStub}configs/`;
-const sptDataPath = `${sptPath}${sptDataPathStub}`;
-const sptConfigPath = `${sptPath}${sptConfigPathStub}`;
+const sptPvePath = 'https://github.com/SP-Tushonka/server-csharp/raw/refs/heads/{branch}/';
+const sptSeasonPath = 'https://github.com/SP-Tushonka/SeasonBackport/raw/refs/heads/{branch}/';
+const sptPath = {
+    pve: sptPvePath,
+    regular: sptPvePath,
+    'pvp-season': sptSeasonPath,
+};
 
-const sptApiPath = 'https://api.github.com/repos/SP-Tushonka/server-csharp/';
+const sptPveAssetsPathStub = 'Libraries/SPTushonka.Server.Assets/SPT_Data/';
+const sptSeasonAssetsPathStub = 'SPTushonka.SeasonBackport.Server/SPT_Data/';
+const sptAssetsPathStub =  {
+    pve: sptPveAssetsPathStub,
+    regular: sptPveAssetsPathStub,
+    'pvp-season': sptSeasonAssetsPathStub,
+};
 
-const lfsPath = 'https://lfs.sp-tushonka.com/sp-tushonka/server-csharp/';
+const sptDataPathStub = {};
+const sptConfigPathStub = {};
+const sptDataPath = {};
+const sptConfigPath = {};
+
+for (const gameMode in sptPath) {
+    sptDataPathStub[gameMode] = `${sptAssetsPathStub[gameMode]}database/`;
+    sptConfigPathStub[gameMode] = `${sptAssetsPathStub[gameMode]}configs/`;
+    sptDataPath[gameMode] = `${sptPath[gameMode]}${sptDataPathStub[gameMode]}`;
+    sptConfigPath[gameMode] = `${sptPath[gameMode]}${sptConfigPathStub[gameMode]}`;
+}
+
+const sptApiPath = {
+    pve: 'https://api.github.com/repos/SP-Tushonka/server-csharp/',
+    regular: 'https://api.github.com/repos/SP-Tushonka/server-csharp/',
+    'pvp-season': 'https://api.github.com/repos/SP-Tushonka/SeasonBackport/',
+};
+
+const lfsPath = {
+    pve: 'https://lfs.sp-tushonka.com/sp-tushonka/server-csharp/',
+    regular: 'https://lfs.sp-tushonka.com/sp-tushonka/server-csharp/',
+    'pvp-season': 'https://lfs.sp-tushonka.com/sp-tushonka/SeasonBackport/'
+};
 const lfsPointerRegEx = /version https:\/\/git-lfs\.github\.com\/spec\/v[0-9]\Woid sha256:(?<oid>[a-z0-9]+)\Wsize (?<size>[0-9]+)/;
 
 const sptLangs = {
@@ -39,20 +68,35 @@ const sptLangs = {
     'ch': 'zh',
 }
 
-const branches = [
+const pveBranches = [
     '5.0x-dev',
     'main',
 ];
 
-let branch, branchSetPromise;
+const seasonBranches = [
+    'main',
+];
+
+const branches = {
+    pve: pveBranches,
+    regular: pveBranches,
+    'pvp-season': seasonBranches,
+};
+
+const branch = {};
+const branchSetPromise = {};
 
 const ghHeaders = process.env.GH_API_TOKEN ? 
     {
         'Authorization': `Bearer ${process.env.GH_API_TOKEN}`,
     } : {};
 
-const defaultOptions = dataOptions.default;
-const merge = dataOptions.merge;
+// this module defaults to the pve game mode
+const defaultOptions = {
+    ...dataOptions.default,
+    gameMode: 'pve',
+};
+const merge = (options = {}, defaults = {}) => dataOptions.merge(options, {gameMode: 'pve', ...defaults});
 
 const cachePath = (filename) => {
     const pathParts = [
@@ -80,23 +124,31 @@ const writeToCache = (filename, content) => {
     fs.writeFileSync(cachePath(filename), content);
 };
 
-const setBranch = async () => {
-    if (branchSetPromise) {
-        return branchSetPromise;
+// game modes that share the pve repo keep the original unprefixed cache file names
+const gameModeFileName = (filename, gameMode = 'pve') => {
+    if (sptApiPath[gameMode] === sptApiPath.pve) {
+        return filename;
     }
-    branchSetPromise = new Promise(async (resolve, reject) => {
+    return `${gameMode}_${filename}`;
+};
+
+const setBranch = async (gameMode = 'pve') => {
+    if (branchSetPromise[gameMode]) {
+        return branchSetPromise[gameMode];
+    }
+    branchSetPromise[gameMode] = new Promise(async (resolve, reject) => {
         try {
-            const url = `${sptApiPath}branches`;
+            const url = `${sptApiPath[gameMode]}branches`;
             const response = await fetch(url, {
                 headers: ghHeaders,
             }).then(resp => resp.json());
-            for (const b of branches) {    
+            for (const b of branches[gameMode]) {    
                 if (response.some(remoteBranch => remoteBranch.name === b)) {
-                    branch = b;
-                    console.log('branch', branch);
+                    branch[gameMode] = b;
+                    console.log(`SPT ${gameMode} branch`, b);
                     return resolve();
                 } else {
-                    await discordWebhook.alert({title: 'SPT repo branch not found', message: b});
+                    await discordWebhook.alert({title: `SPT ${gameMode} repo branch not found`, message: b});
                 }
             }
             throw new Error('Could not find a valid SPT repo branch');
@@ -104,37 +156,44 @@ const setBranch = async () => {
             reject(error);
         }
     }).finally(() => {
-        branchSetPromise = false;
+        branchSetPromise[gameMode] = false;
     });
-    return branchSetPromise;
+    return branchSetPromise[gameMode];
 };
 
-const downloadJson = async (fileName, path, download = false, writeFile = true, saveElement = false) => {
+const downloadJson = async (fileName, path, options = {}) => {
+    const {
+        download = false,
+        writeFile = true,
+        saveElement = false,
+        gameMode = 'pve',
+    } = options;
+    const cacheFileName = gameModeFileName(fileName, gameMode);
     if (download) {
-        if (!branch) {
-            await setBranch();
+        if (!branch[gameMode]) {
+            await setBranch(gameMode);
         }
-        const response = await fetch(path.replace('{branch}', branch));
+        const response = await fetch(path.replace('{branch}', branch[gameMode]));
         if (response.ok) {
             let responseBody = await response.text();
             const lfsMatch = responseBody.match(lfsPointerRegEx);
             if (lfsMatch) {
-                responseBody = await lfsDownload(lfsMatch.groups.oid, lfsMatch.groups.size);
+                responseBody = await lfsDownload(lfsMatch.groups.oid, lfsMatch.groups.size, gameMode);
             }
             let returnValue = JSON.parse(responseBody);
             if (saveElement) {
                 returnValue = returnValue[saveElement];
             }
             if (writeFile) {
-                writeToCache(fileName, JSON.stringify(returnValue, null, 4));
+                writeToCache(cacheFileName, JSON.stringify(returnValue, null, 4));
             }
             return returnValue;
         }
         if (response.status === 404) {
-            const oldBranch = branch;
-            await setBranch();
-            if (oldBranch !== branch) {
-                return downloadJson(fileName, path, download, writeFile, saveElement);
+            const oldBranch = branch[gameMode];
+            await setBranch(gameMode);
+            if (oldBranch !== branch[gameMode]) {
+                return downloadJson(fileName, path, options);
             }
         }
         const error = new Error(`Response code ${response.status} (${response.statusText})`);
@@ -142,24 +201,28 @@ const downloadJson = async (fileName, path, download = false, writeFile = true, 
         return Promise.reject(error);
     }
     try {
-        return JSON.parse(fs.readFileSync(cachePath(fileName)));
+        return JSON.parse(fs.readFileSync(cachePath(cacheFileName)));
     } catch (error) {
         if (error.code === 'ENOENT') {
-            return downloadJson(fileName, path, true, writeFile, saveElement);
+            return downloadJson(fileName, path, {...options, download: true});
         }
         return Promise.reject(error);
     }
 };
 
-const apiRequest = async (request, searchParams = {}) => {
+const apiRequest = async (request, options = {}) => {
+    const {
+        gameMode = 'pve',
+        searchParams = {},
+    } = options;
     if (!process.env.SPT_TOKEN) {
         //return Promise.reject(new Error('SPT_TOKEN not set'));
     }
-    if (!branch) {
-        await setBranch();
+    if (!branch[gameMode]) {
+        await setBranch(gameMode);
     }
-    const url = new URL(`${sptApiPath}${request}`);
-    url.searchParams.set('ref', branch);
+    const url = new URL(`${sptApiPath[gameMode]}${request}`);
+    url.searchParams.set('ref', branch[gameMode]);
     for (const paramName in searchParams) {
         url.searchParams.set(paramName, searchParams[paramName]);
     }
@@ -170,10 +233,10 @@ const apiRequest = async (request, searchParams = {}) => {
         return response.json();
     }
     if (response.status === 404) {
-        const oldBranch = branch;
-        await setBranch();
-        if (oldBranch !== branch) {
-            return apiRequest(request, searchParams);
+        const oldBranch = branch[gameMode];
+        await setBranch(gameMode);
+        if (oldBranch !== branch[gameMode]) {
+            return apiRequest(request, options);
         }
     }
     const error = new Error(`Response code ${response.status} (${response.statusText})`);
@@ -185,6 +248,7 @@ const getFolderIndex = async (options) => {
     const {
         download,
         folderLabel,
+        gameMode,
     } = merge(options, {download: true});
     if (!folderLabel) {
         return Promise.reject('getFolderData requires folderLabel in options');
@@ -192,9 +256,10 @@ const getFolderIndex = async (options) => {
     if (!options.folderPath) {
         return Promise.reject('getFolderData requires folderPath in options');
     }
+    const indexFileName = gameModeFileName(`spt_${folderLabel}_index.json`, gameMode);
     if (!download) {
         try {
-            return JSON.parse(fs.readFileSync(cachePath(`spt_${folderLabel}_index.json`)));
+            return JSON.parse(fs.readFileSync(cachePath(indexFileName)));
         } catch (error) {
             if (error.code !== 'ENOENT') {
                 return Promise.reject(error);
@@ -202,14 +267,14 @@ const getFolderIndex = async (options) => {
         }
     }
     let folderIndex = {};
-    const folderFiles = await apiRequest(options.folderPath, options.searchParams);
+    const folderFiles = await apiRequest(options.folderPath, {gameMode, searchParams: options.searchParams});
     for (const fileData of folderFiles) {
         if (options.excludeFiles?.some(ex => `${ex}.json` === fileData.name)) {
             continue;
         }
         folderIndex[fileData.name] = fileData;
     }
-    writeToCache(`spt_${folderLabel}_index.json`, JSON.stringify(folderIndex, null, 4));
+    writeToCache(indexFileName, JSON.stringify(folderIndex, null, 4));
     return folderIndex;
 };
 
@@ -217,6 +282,7 @@ const getFolderData = async (options) => {
     const {
         download,
         folderLabel,
+        gameMode,
     } = merge(options, {download: true});
     if (!folderLabel) {
         return Promise.reject('getFolderData requires folderLabel in options');
@@ -226,7 +292,7 @@ const getFolderData = async (options) => {
     }
     let oldFolderIndex;
     try {
-        oldFolderIndex = JSON.parse(fs.readFileSync(cachePath(`spt_${folderLabel}_index.json`)));
+        oldFolderIndex = JSON.parse(fs.readFileSync(cachePath(gameModeFileName(`spt_${folderLabel}_index.json`, gameMode))));
     } catch (error) {
         if (error.code !== 'ENOENT' && 
             !error.message.includes('Unterminated string in JSON') &&
@@ -254,7 +320,7 @@ const getFolderData = async (options) => {
         if (options.targetFile && options.targetFile !== filename.replace('.json', '')) {
             continue;
         }
-        folderData[filename.replace('.json', '')] = downloadJson(`${prefix}${filename}`, folderIndex[filename].download_url, download && fileIsNew);
+        folderData[filename.replace('.json', '')] = downloadJson(`${prefix}${filename}`, folderIndex[filename].download_url, {download: download && fileIsNew, gameMode});
     }
     for (const fileKey in folderData) {
         folderData[fileKey] = await folderData[fileKey];
@@ -262,8 +328,8 @@ const getFolderData = async (options) => {
     return folderData;
 };
 
-const lfsDownload = async (oid, size) => {
-    const lfsInfo = await fetch(`${lfsPath}objects/batch`, {
+const lfsDownload = async (oid, size, gameMode = 'pve') => {
+    const lfsInfo = await fetch(`${lfsPath[gameMode]}objects/batch`, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
@@ -282,12 +348,12 @@ const lfsDownload = async (oid, size) => {
 
 const tarkovSpt = {
     achievements: (options = defaultOptions) => {
-        const { download } = merge(options);
-        return downloadJson('achievements.json', `${sptDataPath}templates/achievements.json`, download);
+        const { download, gameMode } = merge(options);
+        return downloadJson('achievements.json', `${sptDataPath[gameMode]}templates/achievements.json`, {download, gameMode});
     },
     handbook: (options = defaultOptions) => {
-        const { download } = merge(options);
-        return downloadJson('handbook.json', `${sptDataPath}templates/handbook.json`, download);
+        const { download, gameMode } = merge(options);
+        return downloadJson('handbook.json', `${sptDataPath[gameMode]}templates/handbook.json`, {download, gameMode});
     },
     locale: async (locale, options = defaultOptions) => {
         let localeFilename = locale;
@@ -300,10 +366,12 @@ const tarkovSpt = {
         return tarkovSpt.locales({...options, targetFile: localeFilename}).then(locales => locales[locale]);
     },
     locales: async (options = defaultOptions) => {
+        // locales always come from the pve repo
         const localeData = await getFolderData({
-            ...options,
+            ...merge(options),
+            gameMode: 'pve',
             folderLabel: 'locales',
-            folderPath: `contents/${sptDataPathStub}locales/global`,
+            folderPath: `contents/${sptDataPathStub.pve}locales/global`,
             filePrefix: 'locale',
         });
         const locales = {};
@@ -316,47 +384,64 @@ const tarkovSpt = {
         }
         return locales;
     },
-    quests: (options = defaultOptions) => {
-        const { download } = merge(options);
-        return downloadJson('quests.json', `${sptDataPath}templates/quests.json`, download).then(data =>{
-            for (const quest of Object.values(data)) {
-                for (const conditionType in quest.conditions) {
-                    for (const condition in quest.conditions[conditionType]) {
-                        if (condition.zoneId) {
-                            condition.zoneIds = [condition.zoneId];
-                            delete condition.zoneId;
-                        }
+    quests: async (options = defaultOptions) => {
+        const { download, gameMode } = merge(options);
+        const downloadQuests = (gm) => downloadJson('quests.json', `${sptDataPath[gm]}templates/quests.json`, {download, gameMode: gm});
+        let data;
+        if (gameMode === 'pvp-season') {
+            // season quests are added to and replace quests from the pve repo
+            const [baseQuests, seasonQuests] = await Promise.all([
+                downloadQuests('pve'),
+                downloadQuests(gameMode),
+            ]);
+            data = {
+                ...baseQuests,
+                ...seasonQuests,
+            };
+        } else {
+            data = await downloadQuests(gameMode);
+        }
+        for (const quest of Object.values(data)) {
+            for (const conditionType in quest.conditions) {
+                for (const condition of quest.conditions[conditionType]) {
+                    if (condition.zoneId) {
+                        condition.zoneIds = [condition.zoneId];
+                        delete condition.zoneId;
                     }
-                }
-                for (const eftLocale in quest.localization) {
-                    const isoLocale = getIsoLocale(eftLocale);
-                    if (isoLocale === eftLocale) {
-                        continue;
-                    }
-                    quest.localization[isoLocale] = quest.localization[eftLocale];
-                    delete quest.localization[eftLocale];
                 }
             }
-        });
+            for (const eftLocale in quest.localization) {
+                const isoLocale = getIsoLocale(eftLocale);
+                if (isoLocale === eftLocale) {
+                    continue;
+                }
+                quest.localization[isoLocale] = quest.localization[eftLocale];
+                delete quest.localization[eftLocale];
+            }
+        }
+        return data;
     },
     questConfig: (options = defaultOptions) => {
+        // quest config always comes from the pve repo
         const { download } = merge(options);
-        return downloadJson('questConfig.json', `${sptConfigPath}quest.json`, download);
+        return downloadJson('questConfig.json', `${sptConfigPath.pve}quest.json`, {download});
     },
     mapLoot: async (options = defaultOptions) => {
-        const { download } = merge(options);
+        const { download, gameMode } = merge(options);
         const mapLoot = {};
         const locations = await tarkovChanges.locations();
         const mapLootPromises = [];
-        const sptMaps = await apiRequest(`contents/${sptDataPathStub}locations`, options.searchParams);
+        const apiOptions = {gameMode, searchParams: options.searchParams};
+        const sptMaps = await apiRequest(`contents/${sptDataPathStub[gameMode]}locations`, apiOptions);
         for (const id in locations.locations) {
             const map = locations.locations[id];
             if (!sptMaps.some(m => m.name === map.Id.toLowerCase())) {
                 continue;
             }
             let locationIndex, oldLocationIndex;
+            const locationIndexFileName = gameModeFileName(`spt_location_${id}_index.json`, gameMode);
             try {
-                oldLocationIndex = JSON.parse(fs.readFileSync(cachePath(`spt_location_${id}_index.json`)));
+                oldLocationIndex = JSON.parse(fs.readFileSync(cachePath(locationIndexFileName)));
             } catch (error) {
                 if (error.code !== 'ENOENT' && !error.message.includes('Unexpected end of JSON input')) {
                     return Promise.reject(error);
@@ -365,8 +450,8 @@ const tarkovSpt = {
             if (!download && oldLocationIndex) {
                 locationIndex = oldLocationIndex;
             } else {
-                locationIndex = await apiRequest(`contents/${sptDataPathStub}locations/${map.Id.toLowerCase()}`, options.searchParams);
-                writeToCache(`spt_location_${id}_index.json`, JSON.stringify(locationIndex, null, 4));
+                locationIndex = await apiRequest(`contents/${sptDataPathStub[gameMode]}locations/${map.Id.toLowerCase()}`, apiOptions);
+                writeToCache(locationIndexFileName, JSON.stringify(locationIndex, null, 4));
             }
             const looseLootInfo = locationIndex?.find(f => f.name === 'looseLoot.json');
             if (!looseLootInfo) {
@@ -374,11 +459,14 @@ const tarkovSpt = {
             }
             const oldLooseLootInfo = oldLocationIndex?.find(f => f.name === 'looseLoot.json');
             const fileIsNew = !oldLooseLootInfo || looseLootInfo?.sha !== oldLooseLootInfo.sha;
-            mapLootPromises.push(downloadJson(`${map.Id.toLowerCase()}_loot.json`, `${sptDataPath}locations/${locations.locations[id].Id.toLowerCase()}/looseLoot.json`, download && fileIsNew).then(lootJson => {
+            mapLootPromises.push(downloadJson(`${map.Id.toLowerCase()}_loot.json`, `${sptDataPath[gameMode]}locations/${locations.locations[id].Id.toLowerCase()}/looseLoot.json`, {download: download && fileIsNew, gameMode}).then(lootJson => {
                 mapLoot[id] = lootJson;
             }).catch(error => {
-                if (error.code === 'ERR_NON_2XX_3XX_RESPONSE') {
-                    mapLoot[id] = [];
+                if (error.code === 404) {
+                    mapLoot[id] = {
+                        spawnpoints: [],
+                        spawnpointsForced: [],
+                    };
                     return;
                 }
                 return Promise.reject(error);
@@ -393,19 +481,20 @@ const tarkovSpt = {
     },
     botInfo: async (botKey, options = defaultOptions) => {
         botKey = botKey.toLowerCase();
-        //return downloadJson(`${botKey}.json`, `${sptDataPath}bots/types/${botKey}.json`, download);
-        return await tarkovSpt.botsInfo({...options, targetFile: botKey})[botKey.toLowerCase()];
+        //return downloadJson(`${botKey}.json`, `${sptDataPath}bots/types/${botKey}.json`, {download});
+        return (await tarkovSpt.botsInfo({...options, targetFile: botKey}))[botKey];
     },
     botsInfo: async (options = defaultOptions) => {
+        const mergedOptions = merge(options);
         return getFolderData({
-            ...options,
+            ...mergedOptions,
             folderLabel: 'bots',
-            folderPath: `contents/${sptDataPathStub}bots/types`,
+            folderPath: `contents/${sptDataPathStub[mergedOptions.gameMode]}bots/types`,
         });
     },
     traderAssorts: async (traderId, options = defaultOptions) => {
-        const { download } = merge(options);
-        return downloadJson(`${traderId}_assort.json`, `${sptDataPath}traders/${traderId}/assort.json`, download).catch(error => {
+        const { download, gameMode } = merge(options);
+        return downloadJson(`${traderId}_assort.json`, `${sptDataPath[gameMode]}traders/${traderId}/assort.json`, {download, gameMode}).catch(error => {
             if (!error.message.includes('Response code 404')) {
                 return Promise.reject(error);
             }
@@ -417,8 +506,8 @@ const tarkovSpt = {
         });
     },
     traderQuestAssorts: async (traderId, options = defaultOptions) => {
-        const { download } = merge(options);
-        return downloadJson(`${traderId}_questassort.json`, `${sptDataPath}traders/${traderId}/questassort.json`, download).catch(error => {
+        const { download, gameMode } = merge(options);
+        return downloadJson(`${traderId}_questassort.json`, `${sptDataPath[gameMode]}traders/${traderId}/questassort.json`, {download, gameMode}).catch(error => {
             if (!error.message.includes('Response code 404')) {
                 return Promise.reject(error);
             }
@@ -429,7 +518,7 @@ const tarkovSpt = {
         if (path.startsWith('/files/')) {
             path = path.replace('/files/', '/');
         }
-        const fileInfo = await apiRequest(`contents/Libraries/SPTushonka.Server.Assets/SPT_Data/images${path}`).catch(error => {
+        const fileInfo = await apiRequest(`contents/${sptAssetsPathStub.pve}images${path}`).catch(error => {
             if (error.code === 404 || error.code === 403) {
                 return null;
             }
