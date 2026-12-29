@@ -13,6 +13,10 @@ import { parseLfsPointer, downloadLfsObject } from './git-lfs.mjs';
 //   alert        called with {title, message} when a preferred branch is missing
 //                (default: Discord webhook alert)
 //   apiUrl, rawUrl  override the GitHub hosts (for tests)
+//
+// Raw files come from raw.githubusercontent.com, not github.com/<repo>/raw/:
+// for LFS-tracked files the latter redirects to GitHub's own LFS storage,
+// which 404s for repos whose LFS objects live on another server (lfsUrl).
 class GithubClient extends ApiClient {
     constructor(options = {}) {
         super(options);
@@ -23,7 +27,7 @@ class GithubClient extends ApiClient {
         this.branches = options.branches ?? ['main'];
         this.lfsUrl = options.lfsUrl;
         this.apiUrl = (options.apiUrl ?? 'https://api.github.com').replace(/\/+$/, '');
-        this.rawUrl = (options.rawUrl ?? 'https://github.com').replace(/\/+$/, '');
+        this.rawUrl = (options.rawUrl ?? 'https://raw.githubusercontent.com').replace(/\/+$/, '');
         this.alert = options.alert ?? (message => discordWebhook.alert(message));
         this.headers = { ...this.headers };
         if (process.env.GH_API_TOKEN) {
@@ -150,7 +154,7 @@ class GithubClient extends ApiClient {
             urlString = `${this.apiUrl}/repos/${this.repo}`;
         } else {
             // the branch is only unresolved when naming a cache file, which ignores it
-            urlString = `${this.rawUrl}/${this.repo}/raw/refs/heads/${this.branch ?? '{branch}'}`;
+            urlString = `${this.rawUrl}/${this.repo}/refs/heads/${this.branch ?? '{branch}'}`;
         }
         if (pathname) {
             urlString += `/${pathname}`;

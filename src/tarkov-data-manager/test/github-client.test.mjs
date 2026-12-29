@@ -50,7 +50,7 @@ async function fixture(t, clientOptions = {}) {
             res.setHeader('content-type', 'application/json');
             return res.end(JSON.stringify(listing));
         }
-        if ((match = url.pathname.match(/^\/owner\/repo\/raw\/refs\/heads\/([^/]+)\/(.+)$/))) {
+        if ((match = url.pathname.match(/^\/owner\/repo\/refs\/heads\/([^/]+)\/(.+)$/))) {
             const [, branch, filePath] = match;
             const text = state.files[branch]?.[filePath];
             if (text === undefined) {
@@ -175,7 +175,7 @@ test('LFS pointers are replaced with their objects, and unchanged pointers are n
     assert.deepEqual(JSON.parse(fs.readFileSync(state.client.cachePath('big.json'))), { big: true });
     state.log.length = 0;
     assert.deepEqual(await state.client.getFile('big.json', { refresh: true }), { big: true });
-    assert.deepEqual(state.log, ['GET /owner/repo/raw/refs/heads/main/big.json']);
+    assert.deepEqual(state.log, ['GET /owner/repo/refs/heads/main/big.json']);
 });
 
 test('without lfsUrl, pointer files are not resolved', async t => {
@@ -199,7 +199,7 @@ test('a 404 picks the branch again and retries once if it changed', async t => {
 test('a 404 on an unchanged branch is passed on with its status code', async t => {
     const state = await fixture(t);
     await assert.rejects(state.client.getFile('missing.json'), error => error.code === 404);
-    assert.equal(state.log.filter(l => l.includes('/raw/')).length, 1);
+    assert.equal(state.log.filter(l => l.includes('/refs/heads/')).length, 1);
 });
 
 test('folder listings use the API with the resolved branch as ref', async t => {
@@ -232,7 +232,7 @@ test('GH_API_TOKEN is sent to GitHub but not to the LFS server', async t => {
     });
     assert.deepEqual(auth, [
         ['/repos/owner/repo/branches/main', 'Bearer secret'],
-        ['/owner/repo/raw/refs/heads/main/big.json', 'Bearer secret'],
+        ['/owner/repo/refs/heads/main/big.json', 'Bearer secret'],
         ['/lfs/objects/batch', null],
         [`/lfs/download/${pointerFor('{"big":true}').oid}`, null],
     ]);
@@ -244,7 +244,7 @@ test('branchRetry: false skips the branch check on a 404', async t => {
     await state.client.getFile('a.json');
     state.log.length = 0;
     await assert.rejects(state.client.getFile('missing.json', { branchRetry: false }), error => error.code === 404);
-    assert.deepEqual(state.log, ['GET /owner/repo/raw/refs/heads/main/missing.json']);
+    assert.deepEqual(state.log, ['GET /owner/repo/refs/heads/main/missing.json']);
 });
 
 test('getBinary returns file bytes, resolving LFS pointers', async t => {

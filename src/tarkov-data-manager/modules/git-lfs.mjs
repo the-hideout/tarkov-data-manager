@@ -63,7 +63,8 @@ export const downloadLfsObject = async (lfsUrl, pointer, options = {}) => {
         throw lfsError(`object ${oid} has no download action`);
     }
     const objectResponse = await fetch(download.href, {
-        headers: download.header,
+        // some servers send header: null
+        headers: download.header ?? undefined,
         signal,
     });
     if (!objectResponse.ok) {
