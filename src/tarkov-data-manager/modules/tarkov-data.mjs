@@ -4,6 +4,7 @@ import path from 'node:path';
 import tarkovChanges from './tarkov-data-tarkov-changes.mjs';
 import tarkovBot from './tarkov-bot.mjs';
 import spt from './tarkov-data-spt.mjs';
+import { hasLightkeeperAccessChain, withLightkeeperAccess } from './lightkeeper.mjs';
 import tarkovDevData from './tarkov-data-tarkov-dev.mjs';
 import sp from './tarkov-data-sp.mjs';
 import mData from './tarkov-data-md.mjs';
@@ -198,7 +199,11 @@ const dataFunctions = {
         }
         const results = await Promise.all(promises);
         const [devQuests, sptQuests] = results;
-        return Object.assign(devQuests, sptQuests);
+        const quests = Object.assign(devQuests, sptQuests);
+        if (!hasLightkeeperAccessChain(dataOptions.merge(options).gameMode)) {
+            return quests;
+        }
+        return withLightkeeperAccess(quests, spt.lightkeeperQuests);
     },
     questConfig: (options = defaultOptions) => {
         return spt.questConfig(options);

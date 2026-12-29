@@ -4,6 +4,7 @@ import path from 'node:path';
 import sharp from 'sharp';
 
 import DataJob from '../modules/data-job.mjs';
+import { correctLightkeeperPrerequisite, hasLightkeeperAccessChain, lightkeeperRequirements } from '../modules/lightkeeper.mjs';
 import remoteData from '../modules/remote-data.mjs';
 import tarkovData from '../modules/tarkov-data.mjs';
 import { getLocalBucketContents } from '../modules/upload-s3.mjs';
@@ -350,6 +351,9 @@ class UpdateQuestsJob extends DataJob {
             // filter out invalid task ids
             for (const task of quests.Task) {
                 //task.taskRequirements = task.taskRequirements.filter(req => quests.Task.some(t => t.id === req.task));
+                if (hasLightkeeperAccessChain(gameMode.name)) {
+                    correctLightkeeperPrerequisite(task, this.locales);
+                }
                 task.failConditions = task.failConditions.filter(obj => {
                     if (obj.type !== 'taskStatus') {
                         return true;
@@ -562,7 +566,7 @@ class UpdateQuestsJob extends DataJob {
             }
 
             const neededForKappa = new Set();
-            const neededForLightkeeper = new Set();
+            const neededForLightkeeper = hasLightkeeperAccessChain(gameMode.name) ? lightkeeperRequirements(quests.Task) : new Set();
             const addPreviousRequirements = (neededSet, taskId, hardRequired) => {
                 if (hardRequired) {
                     neededSet.add(taskId);
@@ -584,7 +588,9 @@ class UpdateQuestsJob extends DataJob {
                 }
             };
             addPreviousRequirements(neededForKappa, '5c51aac186f77432ea65c552', true);
-            addPreviousRequirements(neededForLightkeeper, '625d7005a4eb80027c4f2e09', true);
+            if (!hasLightkeeperAccessChain(gameMode.name)) {
+                addPreviousRequirements(neededForLightkeeper, '625d7005a4eb80027c4f2e09', true);
+            }
             for (const task of quests.Task) {
                 if (neededForKappa.has(task.id)) {
                     task.kappaRequired = true;
@@ -981,7 +987,10 @@ class UpdateQuestsJob extends DataJob {
                 continue;
             }
             if (reward.type === 'Experience') {
-                questData.experience = parseInt(reward.value);
+                // Getting Acquainted also awards XP at start. Keep task XP tied to completion.
+                if (rewardsType === 'finishRewards' || rewardsType === 'rewards') {
+                    questData.experience = parseInt(reward.value);
+                }
             } else if (reward.type === 'TraderStanding') {
                 if (!this.rawTraders.find(t => t._id === reward.target)) {
                     continue;
