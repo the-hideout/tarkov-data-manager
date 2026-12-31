@@ -251,21 +251,30 @@ class UpdateMapsJob extends DataJob {
                 }).filter(Boolean);
                 this.logger.log(' - Extracts');
                 mapData.extracts = mapDetails?.extracts.map(extract => {
-                    const extractName = this.peekTranslationNoCase(extract.name);
+                    // some exit names have stray whitespace (e.g. " V-Ex_light")
+                    const isExtract = e => e.Name.trim() === extract.name.trim();
+                    const extractData = map.exits.find(isExtract);
+                    const secretExit = map.secretExits?.find(isExtract);
+                    // PMC extracts not listed in the game mode's exits are disabled
+                    if (extract.faction === 'pmc' && map.exits.length && !extractData && !secretExit) {
+                        this.logger.log(`    - Skipping ${extract.name} (not enabled for ${gameMode.name})`);
+                        return;
+                    }
+                    // the exit's name matches the translation key
+                    const extractKey = extractData?.Name ?? secretExit?.Name ?? extract.name;
+                    const extractName = this.peekTranslationNoCase(extractKey);
                     if (!extractName) {
-                        this.logger.log(`Missing translation for extract ${extract.name} on map ${id}`);
+                        this.logger.log(`Missing translation for extract ${extractKey} on map ${id}`);
                         return;
                     }
                     this.logger.log(`    - ${extractName}`);
                     let transferItem;
-                    const extractData = map.exits.find(e => e.Name === extract.name);
                     if (extractData?.PassageRequirement === 'TransferItem') {
                         transferItem = {
                             item: extractData.Id,
                             count: extractData.Count,
                         };
                     }
-                    const secretExit = map.secretExits?.find(s => s.Name === extract.name);
                     if (secretExit) {
                         transferItem = {
                             item: secretExit.Id,
@@ -274,7 +283,7 @@ class UpdateMapsJob extends DataJob {
                     }
                     return {
                         id: this.getId(id, extract),
-                        name: this.addTranslation(extract.name),
+                        name: this.addTranslation(extractKey),
                         faction: extract.faction,
                         switch: mapDetails?.switches.reduce((found, current) => {
                             if (found) {
@@ -445,11 +454,15 @@ class UpdateMapsJob extends DataJob {
                                 if (found || !sw.extractId) {
                                     return found;
                                 }
-                                if (extract.name === sw.extractId && extract.exfilSwitchIds.includes(sw.id)) {
-                                    found = {
-                                        operation: "Unlock",
-                                        extract: this.getId(id, extract)
-                                    };
+                                if (extract.exfilSwitchIds.includes(sw.id)) {
+                                    const extractId = this.getId(id, extract);
+                                    // the extract may be disabled for this game mode
+                                    if (mapData.extracts.some(e => e.id === extractId)) {
+                                        found = {
+                                            operation: "Unlock",
+                                            extract: extractId
+                                        };
+                                    }
                                 }
                                 return found;
                             }, null)
@@ -1069,40 +1082,16 @@ class UpdateMapsJob extends DataJob {
             if (found || imageSize === 'Portrait') {
                 continue;
             }
-            let imageData;
-            if (npcImageMaker.hasCustomData(bossKey)) {
-                try {    
-                    imageData = npcImageMaker.getCustomData(bossKey);
-                } catch (error) {
-                    this.logger.warn(`Error getting ${bossKey} custom image data: ${error.message}`);
-                }
-                
-            }
-            if (!imageData && bossExtraData.length) {
-                try {    
-                    imageData = this.bossDataToImageData(bossExtraData[0]);
-                } catch (error) {
-                    this.logger.warn(`Error getting ${bossKey} image data: ${error.message}`);
-                }
-            }
+            const imageData = npcImageMaker.getImageData(bossKey, this.botInfo, this.logger);
             if (!imageData) {
                 continue;
             }
-            let image;
-            try {    
-                image = await npcImageMaker.requestImage(imageData);
+            try {
+                const uploaded = await npcImageMaker.createAndUploadImages(imageData, bossInfo.normalizedName);
+                this.s3Images.push(uploaded.poster, uploaded.portrait);
             } catch (error) {
                 this.logger.warn(`Error getting ${bossKey} image: ${error.message}`);
             }
-            if (!image) {
-                continue;
-            }
-            const posterFilename = `${bossInfo.normalizedName}-${imageSize.toLowerCase()}.webp`;
-            await s3.uploadAnyImage(image, posterFilename, 'image/webp');
-            this.s3Images.push(posterFilename);
-            const portraitFilename = `${bossInfo.normalizedName}-portrait.webp`;
-            await s3.uploadAnyImage(image.resize(128, 128), portraitFilename, 'image/webp');
-            this.s3Images.push(portraitFilename);
         }
         const bossHealth = this.botsHealth.find(b => b.role.toLowerCase() === originalBossKey);
         if (bossHealth) {
@@ -1263,10 +1252,7 @@ class UpdateMapsJob extends DataJob {
     }
 
     bossDataToImageData(bossExtraData) {
-        const requestData = npcImageMaker.defaultData();
-        requestData.customization = bossExtraData.renders[0].data.Customization;
-        requestData.equipment = bossExtraData.renders[0].data.Equipment;
-        return requestData;
+        return npcImageMaker.botRenderToImageData(bossExtraData);
         const bodyParts = [
             'head',
             'body',
