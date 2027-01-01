@@ -1,24 +1,35 @@
-import fs from 'node:fs';
-import path from 'node:path';
-
 import sharp from 'sharp';
 
 import tarkovChanges from './tarkov-data-tarkov-changes.mjs';
-import discordWebhook from './webhook.mjs';
 import dataOptions from './data-options.mjs';
 import getIsoLocale from './get-iso-locale.mjs';
+import GithubClient from './github-client.mjs';
 
-const sptPath = 'https://github.com/SP-Tushonka/server-csharp/raw/refs/heads/{branch}/';
-const sptAssetsPathStub = 'Libraries/SPTushonka.Server.Assets/SPT_Data/';
-const sptDataPathStub = `${sptAssetsPathStub}database/`;
-const sptConfigPathStub = `${sptAssetsPathStub}configs/`;
-const sptDataPath = `${sptPath}${sptDataPathStub}`;
-const sptConfigPath = `${sptPath}${sptConfigPathStub}`;
+const pveRepo = {
+    client: new GithubClient({
+        repo: 'SP-Tushonka/server-csharp',
+        branches: ['5.0x-dev', 'main'],
+        lfsUrl: 'https://lfs.sp-tushonka.com/sp-tushonka/server-csharp/',
+        cacheFolder: 'spt/server-csharp',
+    }),
+    dataPath: 'Libraries/SPTushonka.Server.Assets/SPT_Data/',
+};
 
-const sptApiPath = 'https://api.github.com/repos/SP-Tushonka/server-csharp/';
+const seasonRepo = {
+    client: new GithubClient({
+        repo: 'SP-Tushonka/SeasonBackport',
+        branches: ['main'],
+        lfsUrl: 'https://lfs.sp-tushonka.com/sp-tushonka/SeasonBackport/',
+        cacheFolder: 'spt/SeasonBackport',
+    }),
+    dataPath: 'SPTushonka.SeasonBackport.Server/SPT_Data/',
+};
 
-const lfsPath = 'https://lfs.sp-tushonka.com/sp-tushonka/server-csharp/';
-const lfsPointerRegEx = /version https:\/\/git-lfs\.github\.com\/spec\/v[0-9]\Woid sha256:(?<oid>[a-z0-9]+)\Wsize (?<size>[0-9]+)/;
+const repos = {
+    pve: pveRepo,
+    regular: pveRepo,
+    'pvp-season': seasonRepo,
+};
 
 const sptLangs = {
     //'en': 'en',
@@ -37,257 +48,82 @@ const sptLangs = {
     'sk': 'sk',
     'tu': 'tr',
     'ch': 'zh',
-}
-
-const branches = [
-    '5.0x-dev',
-    'main',
-];
-
-let branch, branchSetPromise;
-
-const ghHeaders = process.env.GH_API_TOKEN ? 
-    {
-        'Authorization': `Bearer ${process.env.GH_API_TOKEN}`,
-    } : {};
-
-const defaultOptions = dataOptions.default;
-const merge = dataOptions.merge;
-
-const cachePath = (filename) => {
-    const pathParts = [
-        import.meta.dirname,
-        '..',
-        'cache',
-        'spt',
-    ];
-    if (filename) {
-        pathParts.push(filename);
-    }
-    return path.join(...pathParts);   
-}
-
-const ensureCachePath = () => {
-    const path = cachePath();
-    if (fs.existsSync(path)) {
-        return;
-    }
-    fs.mkdirSync(path, { recursive: true });
 };
 
-const writeToCache = (filename, content) => {
-    ensureCachePath();
-    fs.writeFileSync(cachePath(filename), content);
+// this module defaults to the pve game mode
+const defaultOptions = {
+    ...dataOptions.default,
+    gameMode: 'pve',
+};
+const merge = (options = {}, defaults = {}) => dataOptions.merge(options, {gameMode: 'pve', ...defaults});
+
+const getRepo = (gameMode) => {
+    const repo = repos[gameMode];
+    if (!repo) {
+        throw new Error(`No SPT repo for game mode ${gameMode}`);
+    }
+    return repo;
 };
 
-const setBranch = async () => {
-    if (branchSetPromise) {
-        return branchSetPromise;
-    }
-    branchSetPromise = new Promise(async (resolve, reject) => {
-        try {
-            const url = `${sptApiPath}branches`;
-            const response = await fetch(url, {
-                headers: ghHeaders,
-            }).then(resp => resp.json());
-            for (const b of branches) {    
-                if (response.some(remoteBranch => remoteBranch.name === b)) {
-                    branch = b;
-                    console.log('branch', branch);
-                    return resolve();
-                } else {
-                    await discordWebhook.alert({title: 'SPT repo branch not found', message: b});
-                }
-            }
-            throw new Error('Could not find a valid SPT repo branch');
-        } catch (error) {
-            reject(error);
-        }
-    }).finally(() => {
-        branchSetPromise = false;
+// A JSON file under the repo's SPT_Data folder.
+// download: true checks for a newer version; otherwise the cached copy is used if there is one.
+const getFile = (gameMode, path, options = {}) => {
+    const { client, dataPath } = getRepo(gameMode);
+    return client.getFile(`${dataPath}${path}`, {
+        refresh: options.download,
+        branchRetry: options.branchRetry,
     });
-    return branchSetPromise;
 };
 
-const downloadJson = async (fileName, path, download = false, writeFile = true, saveElement = false) => {
-    if (download) {
-        if (!branch) {
-            await setBranch();
-        }
-        const response = await fetch(path.replace('{branch}', branch));
-        if (response.ok) {
-            let responseBody = await response.text();
-            const lfsMatch = responseBody.match(lfsPointerRegEx);
-            if (lfsMatch) {
-                responseBody = await lfsDownload(lfsMatch.groups.oid, lfsMatch.groups.size);
-            }
-            let returnValue = JSON.parse(responseBody);
-            if (saveElement) {
-                returnValue = returnValue[saveElement];
-            }
-            if (writeFile) {
-                writeToCache(fileName, JSON.stringify(returnValue, null, 4));
-            }
-            return returnValue;
-        }
-        if (response.status === 404) {
-            const oldBranch = branch;
-            await setBranch();
-            if (oldBranch !== branch) {
-                return downloadJson(fileName, path, download, writeFile, saveElement);
-            }
-        }
-        const error = new Error(`Response code ${response.status} (${response.statusText})`);
-        error.code = response.status;
-        return Promise.reject(error);
-    }
-    try {
-        return JSON.parse(fs.readFileSync(cachePath(fileName)));
-    } catch (error) {
-        if (error.code === 'ENOENT') {
-            return downloadJson(fileName, path, true, writeFile, saveElement);
-        }
-        return Promise.reject(error);
-    }
+// The GitHub API listing of a folder under the repo's SPT_Data folder.
+const getFolderContents = (gameMode, path, options = {}) => {
+    const { client, dataPath } = getRepo(gameMode);
+    return client.getFolderContents(`${dataPath}${path}`, {refresh: options.download});
 };
 
-const apiRequest = async (request, searchParams = {}) => {
-    if (!process.env.SPT_TOKEN) {
-        //return Promise.reject(new Error('SPT_TOKEN not set'));
-    }
-    if (!branch) {
-        await setBranch();
-    }
-    const url = new URL(`${sptApiPath}${request}`);
-    url.searchParams.set('ref', branch);
-    for (const paramName in searchParams) {
-        url.searchParams.set(paramName, searchParams[paramName]);
-    }
-    const response = await fetch(url, {
-        headers: ghHeaders,
+// Every JSON file in a folder, keyed by file name without .json.
+// With targetFile, only that file is fetched.
+const getFolderData = async (gameMode, path, options = {}) => {
+    const { client } = getRepo(gameMode);
+    const listing = await getFolderContents(gameMode, path, options);
+    const files = listing.filter(file => {
+        if (!file.name.endsWith('.json')) {
+            return false;
+        }
+        return !options.targetFile || file.name === `${options.targetFile}.json`;
     });
-    if (response.ok) {
-        return response.json();
-    }
-    if (response.status === 404) {
-        const oldBranch = branch;
-        await setBranch();
-        if (oldBranch !== branch) {
-            return apiRequest(request, searchParams);
-        }
-    }
-    const error = new Error(`Response code ${response.status} (${response.statusText})`);
-    error.code = response.status;
-    return Promise.reject(error);
+    const entries = await Promise.all(files.map(async file => [
+        file.name.replace(/\.json$/, ''),
+        await client.getFile(file.path, {refresh: options.download}),
+    ]));
+    return Object.fromEntries(entries);
 };
 
-const getFolderIndex = async (options) => {
-    const {
-        download,
-        folderLabel,
-    } = merge(options, {download: true});
-    if (!folderLabel) {
-        return Promise.reject('getFolderData requires folderLabel in options');
+// The season repo only holds what differs from pve: for pvp-season, fetch the
+// pve data and lay the season entries over it (season wins on matching keys).
+// fetch(gameMode) must resolve to an object keyed by id.
+const overlaySeason = async (gameMode, fetch) => {
+    if (gameMode !== 'pvp-season') {
+        return fetch(gameMode);
     }
-    if (!options.folderPath) {
-        return Promise.reject('getFolderData requires folderPath in options');
-    }
-    if (!download) {
-        try {
-            return JSON.parse(fs.readFileSync(cachePath(`spt_${folderLabel}_index.json`)));
-        } catch (error) {
-            if (error.code !== 'ENOENT') {
-                return Promise.reject(error);
-            }
-        }
-    }
-    let folderIndex = {};
-    const folderFiles = await apiRequest(options.folderPath, options.searchParams);
-    for (const fileData of folderFiles) {
-        if (options.excludeFiles?.some(ex => `${ex}.json` === fileData.name)) {
-            continue;
-        }
-        folderIndex[fileData.name] = fileData;
-    }
-    writeToCache(`spt_${folderLabel}_index.json`, JSON.stringify(folderIndex, null, 4));
-    return folderIndex;
-};
-
-const getFolderData = async (options) => {
-    const {
-        download,
-        folderLabel,
-    } = merge(options, {download: true});
-    if (!folderLabel) {
-        return Promise.reject('getFolderData requires folderLabel in options');
-    }
-    if (!options.folderPath) {
-        return Promise.reject('getFolderData requires folderPath in options');
-    }
-    let oldFolderIndex;
-    try {
-        oldFolderIndex = JSON.parse(fs.readFileSync(cachePath(`spt_${folderLabel}_index.json`)));
-    } catch (error) {
-        if (error.code !== 'ENOENT' && 
-            !error.message.includes('Unterminated string in JSON') &&
-            !error.message.includes('Unexpected end of JSON input')
-        ) {
-            return Promise.reject(error);
-        }
-    }
-    let folderIndex;
-    if (!download && oldFolderIndex) {
-        folderIndex = oldFolderIndex;
-    } else {
-        folderIndex = await getFolderIndex(options);
-    }
-    const folderData = {};
-    for (const filename in folderIndex) {
-        let fileIsNew = false;
-        if (oldFolderIndex) {
-            fileIsNew = oldFolderIndex[filename]?.sha !== folderIndex[filename]?.sha || !oldFolderIndex[filename];
-        }
-        let prefix = '';
-        if (options.filePrefix) {
-            prefix = `${options.filePrefix}_`;
-        }
-        if (options.targetFile && options.targetFile !== filename.replace('.json', '')) {
-            continue;
-        }
-        folderData[filename.replace('.json', '')] = downloadJson(`${prefix}${filename}`, folderIndex[filename].download_url, download && fileIsNew);
-    }
-    for (const fileKey in folderData) {
-        folderData[fileKey] = await folderData[fileKey];
-    }
-    return folderData;
-};
-
-const lfsDownload = async (oid, size) => {
-    const lfsInfo = await fetch(`${lfsPath}objects/batch`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-            operation: 'download',
-            objects: [{
-                oid,
-                size
-            }]
-        }),
-    }).then(r => r.json());
-    const response = await fetch(lfsInfo.objects[0].actions.download.href);
-    return response.text();
+    const [baseData, seasonData] = await Promise.all([
+        fetch('pve'),
+        fetch(gameMode),
+    ]);
+    return {
+        ...baseData,
+        ...seasonData,
+    };
 };
 
 const tarkovSpt = {
     achievements: (options = defaultOptions) => {
-        const { download } = merge(options);
-        return downloadJson('achievements.json', `${sptDataPath}templates/achievements.json`, download);
+        const { download, gameMode } = merge(options);
+        return getFile(gameMode, 'database/templates/achievements.json', {download});
     },
     handbook: (options = defaultOptions) => {
-        const { download } = merge(options);
-        return downloadJson('handbook.json', `${sptDataPath}templates/handbook.json`, download);
+        const { download, gameMode } = merge(options);
+        return getFile(gameMode, 'database/templates/handbook.json', {download});
     },
     locale: async (locale, options = defaultOptions) => {
         let localeFilename = locale;
@@ -300,11 +136,11 @@ const tarkovSpt = {
         return tarkovSpt.locales({...options, targetFile: localeFilename}).then(locales => locales[locale]);
     },
     locales: async (options = defaultOptions) => {
-        const localeData = await getFolderData({
-            ...options,
-            folderLabel: 'locales',
-            folderPath: `contents/${sptDataPathStub}locales/global`,
-            filePrefix: 'locale',
+        const { download } = merge(options);
+        // locales always come from the pve repo
+        const localeData = await getFolderData('pve', 'database/locales/global', {
+            download,
+            targetFile: options.targetFile,
         });
         const locales = {};
         for (const sptLocale in localeData) {
@@ -316,97 +152,76 @@ const tarkovSpt = {
         }
         return locales;
     },
-    quests: (options = defaultOptions) => {
-        const { download } = merge(options);
-        return downloadJson('quests.json', `${sptDataPath}templates/quests.json`, download).then(data =>{
-            for (const quest of Object.values(data)) {
-                for (const conditionType in quest.conditions) {
-                    for (const condition in quest.conditions[conditionType]) {
-                        if (condition.zoneId) {
-                            condition.zoneIds = [condition.zoneId];
-                            delete condition.zoneId;
-                        }
+    quests: async (options = defaultOptions) => {
+        const { download, gameMode } = merge(options);
+        const data = await overlaySeason(gameMode, gm => getFile(gm, 'database/templates/quests.json', {download}));
+        for (const quest of Object.values(data)) {
+            for (const conditionType in quest.conditions) {
+                for (const condition of quest.conditions[conditionType]) {
+                    if (condition.zoneId) {
+                        condition.zoneIds = [condition.zoneId];
+                        delete condition.zoneId;
                     }
-                }
-                for (const eftLocale in quest.localization) {
-                    const isoLocale = getIsoLocale(eftLocale);
-                    if (isoLocale === eftLocale) {
-                        continue;
-                    }
-                    quest.localization[isoLocale] = quest.localization[eftLocale];
-                    delete quest.localization[eftLocale];
                 }
             }
-        });
+            for (const eftLocale in quest.localization) {
+                const isoLocale = getIsoLocale(eftLocale);
+                if (isoLocale === eftLocale) {
+                    continue;
+                }
+                quest.localization[isoLocale] = quest.localization[eftLocale];
+                delete quest.localization[eftLocale];
+            }
+        }
+        return data;
     },
     questConfig: (options = defaultOptions) => {
+        // quest config always comes from the pve repo
         const { download } = merge(options);
-        return downloadJson('questConfig.json', `${sptConfigPath}quest.json`, download);
+        return getFile('pve', 'configs/quest.json', {download});
     },
     mapLoot: async (options = defaultOptions) => {
-        const { download } = merge(options);
+        const { download, gameMode } = merge(options);
+        const [locations, sptMaps] = await Promise.all([
+            tarkovChanges.locations(),
+            getFolderContents(gameMode, 'database/locations', {download}),
+        ]);
+        const sptMapNames = new Set(sptMaps.map(m => m.name));
         const mapLoot = {};
-        const locations = await tarkovChanges.locations();
-        const mapLootPromises = [];
-        const sptMaps = await apiRequest(`contents/${sptDataPathStub}locations`, options.searchParams);
-        for (const id in locations.locations) {
-            const map = locations.locations[id];
-            if (!sptMaps.some(m => m.name === map.Id.toLowerCase())) {
-                continue;
+        await Promise.all(Object.entries(locations.locations).map(async ([id, map]) => {
+            const mapName = map.Id.toLowerCase();
+            if (!sptMapNames.has(mapName)) {
+                return;
             }
-            let locationIndex, oldLocationIndex;
             try {
-                oldLocationIndex = JSON.parse(fs.readFileSync(cachePath(`spt_location_${id}_index.json`)));
+                mapLoot[id] = await getFile(gameMode, `database/locations/${mapName}/looseLoot.json`, {
+                    download,
+                    branchRetry: false,
+                });
             } catch (error) {
-                if (error.code !== 'ENOENT' && !error.message.includes('Unexpected end of JSON input')) {
-                    return Promise.reject(error);
+                // maps without loose loot have no file
+                if (error.code !== 404) {
+                    throw error;
                 }
             }
-            if (!download && oldLocationIndex) {
-                locationIndex = oldLocationIndex;
-            } else {
-                locationIndex = await apiRequest(`contents/${sptDataPathStub}locations/${map.Id.toLowerCase()}`, options.searchParams);
-                writeToCache(`spt_location_${id}_index.json`, JSON.stringify(locationIndex, null, 4));
-            }
-            const looseLootInfo = locationIndex?.find(f => f.name === 'looseLoot.json');
-            if (!looseLootInfo) {
-                continue;
-            }
-            const oldLooseLootInfo = oldLocationIndex?.find(f => f.name === 'looseLoot.json');
-            const fileIsNew = !oldLooseLootInfo || looseLootInfo?.sha !== oldLooseLootInfo.sha;
-            mapLootPromises.push(downloadJson(`${map.Id.toLowerCase()}_loot.json`, `${sptDataPath}locations/${locations.locations[id].Id.toLowerCase()}/looseLoot.json`, download && fileIsNew).then(lootJson => {
-                mapLoot[id] = lootJson;
-            }).catch(error => {
-                if (error.code === 'ERR_NON_2XX_3XX_RESPONSE') {
-                    mapLoot[id] = [];
-                    return;
-                }
-                return Promise.reject(error);
-            }));
-        }
-        const settled = await Promise.allSettled(mapLootPromises);
-        const error = settled.find(p => p.status === 'rejected')?.reason;
-        if (error) {
-            return Promise.reject(error);
-        }
+        }));
         return mapLoot;
     },
     botInfo: async (botKey, options = defaultOptions) => {
         botKey = botKey.toLowerCase();
-        //return downloadJson(`${botKey}.json`, `${sptDataPath}bots/types/${botKey}.json`, download);
-        return await tarkovSpt.botsInfo({...options, targetFile: botKey})[botKey.toLowerCase()];
+        return (await tarkovSpt.botsInfo({...options, targetFile: botKey}))[botKey];
     },
     botsInfo: async (options = defaultOptions) => {
-        return getFolderData({
-            ...options,
-            folderLabel: 'bots',
-            folderPath: `contents/${sptDataPathStub}bots/types`,
-        });
+        const { download, gameMode } = merge(options);
+        return overlaySeason(gameMode, gm => getFolderData(gm, 'database/bots/types', {
+            download,
+            targetFile: options.targetFile,
+        }));
     },
     traderAssorts: async (traderId, options = defaultOptions) => {
-        const { download } = merge(options);
-        return downloadJson(`${traderId}_assort.json`, `${sptDataPath}traders/${traderId}/assort.json`, download).catch(error => {
-            if (!error.message.includes('Response code 404')) {
+        const { download, gameMode } = merge(options);
+        return getFile(gameMode, `database/traders/${traderId}/assort.json`, {download, branchRetry: false}).catch(error => {
+            if (error.code !== 404) {
                 return Promise.reject(error);
             }
             return {
@@ -417,9 +232,9 @@ const tarkovSpt = {
         });
     },
     traderQuestAssorts: async (traderId, options = defaultOptions) => {
-        const { download } = merge(options);
-        return downloadJson(`${traderId}_questassort.json`, `${sptDataPath}traders/${traderId}/questassort.json`, download).catch(error => {
-            if (!error.message.includes('Response code 404')) {
+        const { download, gameMode } = merge(options);
+        return getFile(gameMode, `database/traders/${traderId}/questassort.json`, {download, branchRetry: false}).catch(error => {
+            if (error.code !== 404) {
                 return Promise.reject(error);
             }
             return {};
@@ -429,20 +244,17 @@ const tarkovSpt = {
         if (path.startsWith('/files/')) {
             path = path.replace('/files/', '/');
         }
-        const fileInfo = await apiRequest(`contents/Libraries/SPTushonka.Server.Assets/SPT_Data/images${path}`).catch(error => {
+        const { client, dataPath } = getRepo('pve');
+        const content = await client.getBinary(`${dataPath}images${path}`, {branchRetry: false}).catch(error => {
             if (error.code === 404 || error.code === 403) {
                 return null;
             }
             return Promise.reject(error);
         });
-        if (!fileInfo?.download_url) {
+        if (!content) {
             return null;
         }
-        const response = await fetch(fileInfo.download_url);
-        if (!response.ok) {
-            return null;
-        }
-        const image = sharp(await response.arrayBuffer()).webp({lossless: true});
+        const image = sharp(content).webp({lossless: true});
         const metadata = await image.metadata();
         if (metadata.width <= 1 || metadata.height <= 1) {
             return null;

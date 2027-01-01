@@ -491,11 +491,15 @@ const getItemProperties = async (tarkovDevItem) => {
                 // plates
                 properties.propertiesType = 'ItemPropertiesArmorAttachment';
             } 
-        } else if (item._parent === '5a341c4086f77401f2541505') {
-            properties = {
-                slots: getSlots(item),
-                propertiesType: 'ItemPropertiesHeadwear',
-            };
+        } else {
+            // non-armored headwear (anything under Headwear, e.g. hats), and other non-armored items (e.g. helmet mounts) that have attachment slots
+            const slots = item._props.Slots?.length ? getSlots(item) : [];
+            if (hasCategory(item, '5a341c4086f77401f2541505') || slots.length > 0) {
+                properties = {
+                    slots,
+                    propertiesType: 'ItemPropertiesHeadwear',
+                };
+            }
         }
     } else if (hasCategory(item, ['5795f317245977243854e041', '5671435f4bdc2d96058b4569', '5448bf274bdc2dfc2f8b456a'])) {
         properties = {

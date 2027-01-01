@@ -116,6 +116,7 @@ class ApiClient {
                 options.notCached = true;
             }
         }
+        await this.prepareRequest(options);
         const url = this.buildUrl(options);
         const cached = this.getValidator(options.cachedName, url);
         const result = await this.request(options, url, cached);
@@ -135,6 +136,21 @@ class ApiClient {
             fs.rmSync(this.cachePath(metadata), { force: true });
         }
         return result.data;
+    }
+
+    // Runs only when a request is about to be sent (not for cache hits).
+    // Subclasses can override it to do async setup the URL depends on.
+    async prepareRequest(options) {
+    }
+
+    // Turns a successful response into { data, etag } to be cached, or
+    // { response } to hand the raw response back to the caller uncached.
+    // Errors thrown here are retried like network errors.
+    async parseResponse(response, options) {
+        if (response.headers.get('content-type')?.includes('application/json')) {
+            return { data: await response.json(), etag: response.headers.get('etag') };
+        }
+        return { response };
     }
 
     async request(options, requestURL, cached) {
@@ -164,12 +180,12 @@ class ApiClient {
                 if (response.status === 404) {
                     options.retryLimit = 0;
                 }
-                return Promise.reject(new Error(`${response.status} ${response.statusText}`));
+                const error = new Error(`${response.status} ${response.statusText}`);
+                error.code = response.status;
+                return Promise.reject(error);
             }
-            if (response.headers.get('content-type')?.includes('application/json')) {
-                return { data: await response.json(), etag: response.headers.get('etag') };
-            }
-            return { response };
+            // awaited so parse failures reach the retry handler below
+            return await this.parseResponse(response, options);
         } catch (error) {
             if (options.attempt >= options.retryLimit) {
                 return Promise.reject(error);
