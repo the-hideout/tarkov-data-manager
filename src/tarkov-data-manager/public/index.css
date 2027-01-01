@@ -43,3 +43,57 @@ pre {
 .displayNone {
     display: none;
 }
+
+.boss-portrait img {
+    width: 64px;
+    height: 64px;
+}
+
+.boss-poster img {
+    max-height: 160px;
+}
+
+.boss-game-modes .btn-small {
+    margin: 2px;
+}
+
+#modal-boss-image {
+    width: 90%;
+    max-height: 90%;
+    height: 90%;
+}
+
+.boss-image-current img,
+.boss-image-generated img {
+    max-width: 100%;
+    max-height: 300px;
+}
+
+.boss-image-equipment td,
+.boss-image-customization td {
+    padding: 2px 5px;
+}
+
+#modal-boss-image table input[type=text] {
+    height: 2rem;
+    margin: 0;
+    font-family: monospace;
+}
+
+#modal-boss-image table input[type=text].slot-input {
+    width: 190px;
+}
+
+#modal-boss-image table input[type=text].tpl-input,
+#modal-boss-image table input[type=text].customization-input {
+    width: 240px;
+}
+
+#modal-boss-image .boss-image-customization td:first-child {
+    width: 80px;
+}
+
+.boss-image-json {
+    font-family: monospace;
+    height: 400px;
+}
