@@ -138,9 +138,6 @@ const tarkovDevData = {
     mapData: async (map, options = defaultOptions) => {
         return tarkovDevData.get(`map-data_${map}`, options);
     },
-    mapDataLegacy: async (map, options = defaultOptions) => {
-        return tarkovDevData.get(`map-data-legacy_${map}`, options);
-    },
     scannersStatus: async () => {
         const response = await tarkovDevData.fenceFetch('/status');
         if (!response.ok) {

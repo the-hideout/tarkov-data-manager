@@ -117,14 +117,20 @@ class UpdateQuestsJob extends DataJob {
                 this.rawQuestData,
                 this.rawTraders,
                 this.prestige,
+                this.questVariables,
             ] = await Promise.all([
                 tarkovData.quests({gameMode: gameMode.name, download: true}).catch(error => {
-                    this.logger.error('Error getting quests');
+                    this.logger.error(`Error getting ${gameMode.name} quests`);
                     this.logger.error(error);
                     return tarkovData.quests({gameMode: gameMode.name, download: false});
                 }),
                 tarkovData.traders({gameMode: gameMode.name}),
                 tarkovData.prestige({gameMode: prestigeGameMode}),
+                tarkovData.questVariables({gameMode: gameMode.name, download: true}).catch(error => {
+                    this.logger.error(`Error getting ${gameMode.name} questVariables`);
+                    this.logger.error(error);
+                    return tarkovData.questVariables({gameMode: gameMode.name, download: false});
+                }),
             ]);
             this.questItems = {};
             const quests = {
@@ -173,9 +179,9 @@ class UpdateQuestsJob extends DataJob {
                     this.logger.warn(`Skipping quest ${this.locales.en[`${questId} name`]} ${questId} - invalid trader unlock`);
                     continue;
                 }
-                const lockedToGameMode = this.lockedToGameMode(questId);
-                if (lockedToGameMode && lockedToGameMode !== gameMode.name) {
-                    this.logger.warn(`Skipping quest ${this.locales.en[`${questId} name`]} ${questId} - locked to ${lockedToGameMode}`);
+                const lockedToGameModes = this.lockedToGameModes(questId);
+                if (lockedToGameModes?.length && !lockedToGameModes.includes(gameMode.name)) {
+                    this.logger.warn(`Skipping quest ${this.locales.en[`${questId} name`]} ${questId} - locked to ${lockedToGameModes.join(', ')}`);
                     continue;
                 }
                 quests.Task.push(await this.formatRawQuest(this.rawQuestData[questId]));
@@ -347,6 +353,36 @@ class UpdateQuestsJob extends DataJob {
                 }
             }
 
+            // quest pools may only list quests that are in the output, as tasks or story tasks
+            const outputQuestIds = new Set([
+                ...quests.Task.map(t => t.id),
+                ...quests.Story.flatMap(chapter => chapter.tasks.map(t => t.id)),
+            ]);
+            const filterQuestPool = (pool, owner) => {
+                if (pool.type !== 'questPool') {
+                    return;
+                }
+                pool.quests = pool.quests.filter(id => outputQuestIds.has(id));
+                if (pool.weights) {
+                    pool.weights = Object.fromEntries(Object.entries(pool.weights).filter(([id]) => pool.quests.includes(id)));
+                    if (!Object.keys(pool.weights).length) {
+                        delete pool.weights;
+                    }
+                }
+                if (!pool.quests.length) {
+                    this.logger.warn(`Quest pool ${pool.id} of ${this.getTranslation(owner.name)} ${owner.id} has no valid quests`);
+                }
+            };
+            const filterQuestPools = (owner) => {
+                for (const field of ['objectives', 'failConditions', 'otherRequirements']) {
+                    owner[field]?.forEach(pool => filterQuestPool(pool, owner));
+                }
+            };
+            for (const chapter of quests.Story) {
+                filterQuestPools(chapter);
+                chapter.tasks.forEach(filterQuestPools);
+            }
+
             // filter out invalid task ids
             for (const task of quests.Task) {
                 //task.taskRequirements = task.taskRequirements.filter(req => quests.Task.some(t => t.id === req.task));
@@ -362,6 +398,7 @@ class UpdateQuestsJob extends DataJob {
                     }
                     return quests.Task.some(t => t.id === obj.task);
                 });
+                filterQuestPools(task);
 
                 // get old tarkovdata quest ids
                 for (const tdQuest of this.tdQuests) {
@@ -722,7 +759,7 @@ class UpdateQuestsJob extends DataJob {
             }
             const spawns = this.mapDetails[mapId].quest_items.reduce((allSpawns, q) => {
                 if (q.id === questItemId) {
-                    allSpawns.push(q.location.position);
+                    allSpawns.push(...q.locations ?? [q.location.position]);
                 }
                 return allSpawns;
             }, []);
@@ -1933,10 +1970,11 @@ class UpdateQuestsJob extends DataJob {
             obj.station = hideoutStation.id;
             obj.stationLevel = objective.value;
         } else if (objective.conditionType === 'GlobalVariableValue') {
-            const gvObj = this.getGlobalVariableObjective(objective.target);
+            const gvObj = this.getGlobalVariableObjective(objective.target) ??
+                this.getQuestPool(objective.target, objective.value, objective.compareMethod, questId);
             if (gvObj) {
                 Object.assign(obj, gvObj);
-            } else {    
+            } else {
                 this.logger.warn(`Objective ${objective.id} is GlobalVariableValue ${objective.target} ${objective.compareMethod} ${objective.value}`);
                 obj.type = 'globalVariable';
                 obj.globalVariable = {
@@ -2040,7 +2078,8 @@ class UpdateQuestsJob extends DataJob {
                     items: [req.target],
                 });
             } else if (req.conditionType === 'GlobalVariableValue') {
-                const gvObj = this.getGlobalVariableObjective(req.target);
+                const gvObj = this.getGlobalVariableObjective(req.target) ??
+                    this.getQuestPool(req.target, req.value, req.compareMethod, questData.id);
                 if (gvObj) {
                     questData.otherRequirements.push({
                         id: req.id,
@@ -2104,6 +2143,45 @@ class UpdateQuestsJob extends DataJob {
             }
         }
         return traders;
+    }
+
+    // A global variable counted from completed quests (questVariables.json),
+    // as "complete value of these quests". The owning quest is left out, since
+    // it can't count toward its own requirement. Returns undefined when there
+    // are no quests to list, so the caller falls back to a plain global variable.
+    getQuestPool(variableId, value, compareMethod, ownerId) {
+        const variable = this.questVariables?.[variableId];
+        if (!variable) {
+            return;
+        }
+        // direct members count once; filler quests count for filler.members
+        const questWeights = new Map(Object.keys(variable.quests ?? {}).map(id => [id, 1]));
+        for (const filler of variable.fillers ?? []) {
+            const weight = parseInt(filler.members ?? 1);
+            for (const id of filler.quests ?? []) {
+                questWeights.set(id, Math.max(questWeights.get(id) ?? 0, weight));
+            }
+        }
+        questWeights.delete(ownerId);
+        if (!questWeights.size) {
+            return;
+        }
+        if (compareMethod !== '>=') {
+            this.logger.warn(`Quest variable ${variableId} uses unexpected compare method ${compareMethod}`);
+        }
+        const pool = {
+            type: 'questPool',
+            value: parseInt(value),
+            compareMethod,
+            quests: [...questWeights.keys()],
+            variableId: variableId,
+        };
+        // only quests that count for more than 1 are listed
+        const weights = Object.fromEntries([...questWeights].filter(([, weight]) => weight !== 1));
+        if (Object.keys(weights).length) {
+            pool.weights = weights;
+        }
+        return pool;
     }
 
     getGlobalVariableObjective(id) {
@@ -2357,7 +2435,8 @@ class UpdateQuestsJob extends DataJob {
                     continue;
                 }
                 for (const trigger of this.mapDetails[mapId].zones) {
-                    if (trigger.id !== zoneId) {
+                    // some zone ids in the quest data have stray spaces
+                    if (trigger.id.trim() !== zoneId.trim()) {
                         continue;
                     }
                     obj.zones.push({
@@ -2449,16 +2528,17 @@ class UpdateQuestsJob extends DataJob {
         return quests;
     }
 
-    lockedToGameMode(questId) {
+    lockedToGameModes(questId) {
         const questName = this.locales.en[`${questId} name`];
         if (!questName) {
-            return 'unknown';
+            return [];
         }
         for (const lockedText in questModeZoneMap) {
             if (questName.includes(lockedText)) {
                 return questModeZoneMap[lockedText];
             }
         }
+        return [];
     }
 
     getItemsIdsIfCategory(id) {
@@ -2896,8 +2976,12 @@ const factionMap = {
 };
 
 const questModeZoneMap = {
-    '[PVP ZONE]': 'regular',
-    '[PVE ZONE]': 'pve',
+    '[PVP ZONE]': ['regular'],
+    '[PVE ZONE]': ['pve'],
+    '[Season PvP]': ['pvp-season'],
+    '[KORD BREACH]': ['pvp-season'],
+    '[UNTAR Control]': ['pvp-season'],
+    '[EUXWXV Control]': ['pvp-season'],
 };
 
 const flareColors = {
