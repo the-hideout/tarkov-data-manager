@@ -137,7 +137,13 @@ const mapDetailsTools = {
 
             // keep old extract switch data
             for (const extract of returnData[id].extracts) {
-                const legacyExtract = mapDetailsLegacy[id]?.extracts.find(e => e.name === e.settings.Name);
+                // some extracts were renamed in the new data, so fall back to matching by position
+                const legacyExtracts = mapDetailsLegacy[id]?.extracts ?? [];
+                const pos = extract.location.position;
+                const legacyExtract = legacyExtracts.find(e => e.name === extract.name) ?? legacyExtracts.find(e => {
+                    const legacyPos = e.location.position;
+                    return Math.hypot(legacyPos.x - pos.x, legacyPos.y - pos.y, legacyPos.z - pos.z) < 1;
+                });
                 if (!extract.exfilSwitchId) {
                     extract.exfilSwitchId = legacyExtract?.exfilSwitchId;
                 }

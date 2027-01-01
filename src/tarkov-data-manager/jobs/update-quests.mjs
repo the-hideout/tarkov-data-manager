@@ -1492,7 +1492,7 @@ class UpdateQuestsJob extends DataJob {
         if (!objective.id) {
             return false;
         }
-        if (options.type !== 'fail' && objective.zoneIds && this.rawQuestData[questId].conditions.Fail?.some(f => objective.zoneIds?.includes(f.zoneId))) {
+        if (options.type !== 'fail' && objective.zoneIds && this.rawQuestData[questId].conditions.Fail?.some(f => (f.zoneIds ?? [f.zoneId]).some(zoneId => objective.zoneIds.includes(zoneId)))) {
             return false;
         }
         let objectiveId = objective.id;

@@ -1,0 +1,109 @@
+<%- include('partials/header') %>
+<script src="/bosses.js"></script>
+<div class="row">
+    <div class="col s12">
+        <h4>Bosses</h4>
+        <div class="boss-game-modes">
+            Game mode:
+<% for (const mode of gameModes) { -%>
+            <a href="/bosses?gameMode=<%= encodeURIComponent(mode) %>" class="btn-small <%= mode === gameMode ? 'filled' : 'outlined' %>"><%= mode %></a>
+<% } -%>
+        </div>
+<% if (error) { -%>
+        <div class="red-text">Error loading boss data: <%= error %></div>
+<% } else if (enemies.length === 0) { -%>
+        <p>No bosses found.</p>
+<% } else { -%>
+        <table class="highlight boss-table">
+            <thead>
+                <tr>
+                    <th>Enemy</th>
+                    <th>Role</th>
+                    <th>Maps</th>
+                    <th>Portrait</th>
+                    <th>Poster</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+<% for (const enemy of enemies) { -%>
+                <tr data-boss-id="<%= enemy.id %>">
+                    <td>
+                        <div><%= enemy.name %></div>
+                        <div class="grey-text"><%= enemy.id %></div>
+                    </td>
+                    <td>
+<% if (enemy.isBoss) { -%>
+                        <div>Boss</div>
+<% } -%>
+<% if (enemy.escortOf.length > 0) { -%>
+                        <div>Escort of <%= enemy.escortOf.join(', ') %></div>
+<% } -%>
+                    </td>
+                    <td><%= enemy.maps.join(', ') %></td>
+                    <td class="boss-portrait">
+<% if (enemy.portraitLink) { -%>
+                        <img src="<%= enemy.portraitLink %>" alt="<%= enemy.name %> portrait" loading="lazy">
+<% } else { -%>
+                        <span class="grey-text">None</span>
+<% } -%>
+                    </td>
+                    <td class="boss-poster">
+<% if (enemy.posterLink) { -%>
+                        <a href="<%= enemy.posterLink %>" target="_blank"><img src="<%= enemy.posterLink %>" alt="<%= enemy.name %> poster" loading="lazy"></a>
+<% } else { -%>
+                        <span class="grey-text">None</span>
+<% } -%>
+                    </td>
+                    <td>
+<% if (enemy.canGenerate) { -%>
+                        <a href="#" class="waves-effect waves-light btn filled regenerate-boss-image tooltipped" data-boss-id="<%= enemy.id %>" data-game-mode="<%= gameMode %>" data-boss-name="<%= enemy.name %>" data-tooltip="Customize &amp; regenerate image"><i class="material-icons">refresh</i></a>
+<% } -%>
+                    </td>
+                </tr>
+<% } -%>
+            </tbody>
+        </table>
+<% } -%>
+    </div>
+</div>
+<div id="modal-boss-image" class="modal modal-fixed-footer">
+    <div class="modal-content">
+        <h4>Regenerate image: <span class="boss-image-title"></span></h4>
+        <div class="row">
+            <div class="col s12 m6 center-align">
+                <h6>Current</h6>
+                <div class="boss-image-current"></div>
+            </div>
+            <div class="col s12 m6 center-align">
+                <h6>Generated</h6>
+                <div class="boss-image-generated"><span class="grey-text">Click Generate to preview</span></div>
+            </div>
+        </div>
+        <div class="row">
+            <div class="col s12">
+                <label for="boss-image-variant">Starting loadout</label>
+                <select id="boss-image-variant" class="browser-default boss-image-variant"></select>
+            </div>
+        </div>
+        <div class="boss-image-tree-editor">
+            <h6>Customization</h6>
+            <table class="boss-image-customization"><tbody></tbody></table>
+            <h6>Equipment</h6>
+            <p class="grey-text">Change an item's template id (type a name to search), remove items, or use + to attach a new item to a slot.</p>
+            <table class="boss-image-equipment"><tbody></tbody></table>
+        </div>
+        <div class="boss-image-json-editor" style="display: none;">
+            <textarea class="boss-image-json"></textarea>
+            <a href="#!" class="waves-effect waves-light btn-small boss-image-json-apply">Apply JSON</a>
+        </div>
+        <datalist id="boss-image-item-options"></datalist>
+    </div>
+    <div class="modal-footer">
+        <a href="#!" class="waves-effect btn-flat boss-image-toggle-json">Edit as JSON</a>
+        <a href="#!" class="waves-effect waves-light btn boss-image-generate">Generate</a>
+        <a href="#!" class="waves-effect waves-light btn boss-image-save disabled">Save as new image</a>
+        <a href="#!" class="modal-close waves-effect btn-flat">Close</a>
+    </div>
+</div>
+<%- include('partials/footer') %>
