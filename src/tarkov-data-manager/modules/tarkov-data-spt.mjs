@@ -180,6 +180,10 @@ const tarkovSpt = {
         const { download } = merge(options);
         return getFile('pve', 'configs/quest.json', {download});
     },
+    questVariables: async (options = defaultOptions) => {
+        const { download, gameMode } = merge(options);
+        return overlaySeason(gameMode, gm => getFile(gm, 'database/templates/questVariables.json', {download}));
+    },
     mapLoot: async (options = defaultOptions) => {
         const { download, gameMode } = merge(options);
         const [locations, sptMaps] = await Promise.all([
@@ -188,6 +192,7 @@ const tarkovSpt = {
         ]);
         const sptMapNames = new Set(sptMaps.map(m => m.name));
         const mapLoot = {};
+        let missing = 0;
         await Promise.all(Object.entries(locations.locations).map(async ([id, map]) => {
             const mapName = map.Id.toLowerCase();
             if (!sptMapNames.has(mapName)) {
@@ -203,8 +208,15 @@ const tarkovSpt = {
                 if (error.code !== 404) {
                     throw error;
                 }
+                missing++;
             }
         }));
+        // some maps lack the file, but all of them missing means fetching is broken
+        if (missing > 0 && Object.keys(mapLoot).length === 0) {
+            const error = new Error(`SPT ${gameMode} looseLoot.json returned 404 for all ${missing} maps`);
+            error.code = 404;
+            throw error;
+        }
         return mapLoot;
     },
     botInfo: async (botKey, options = defaultOptions) => {

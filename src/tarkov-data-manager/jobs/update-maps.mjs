@@ -153,6 +153,10 @@ class UpdateMapsJob extends DataJob {
                 tarkovData.globals({gameMode: gameMode.name}),
             ]);
             this.logger.log(`Processing ${gameMode.name} maps...`);
+            // map details use underscores in game mode names (e.g. pvp_season)
+            const detailsGameMode = gameMode.name.replaceAll('-', '_');
+            // map details objects without game_modes are in all game modes
+            const inGameMode = obj => !obj.game_modes || obj.game_modes.includes(detailsGameMode);
             for (const id in locations.locations) {
                 const map = locations.locations[id];
                 if (!enableMaps.includes(id) && (!map.Enabled || map.Locked)) {
@@ -326,7 +330,19 @@ class UpdateMapsJob extends DataJob {
                         ...locationData.location,
                     };
                 }).filter(Boolean) ?? [];
-                mapData.locks = mapDetails?.locks.map(lock => {
+                const doorBlockers = mapDetails?.un_door_blockers ?? [];
+                const doorBlockerLocks = doorBlockers.filter(inGameMode).map(blocker => {
+                    return {
+                        ...blocker,
+                        key: blocker.key_id,
+                        lockType: 'doorBlocker',
+                        // key for the blocked door's own lock, if it has one
+                        doorKey: blocker.blocked_door?.key_id ?? null,
+                        // id of the blocked door's own entry in locks
+                        lock: blocker.blocked_door?.key_id ? this.getId(id, blocker.blocked_door) : null,
+                    };
+                });
+                mapData.locks = [...(mapDetails?.locks ?? []).filter(inGameMode), ...doorBlockerLocks].map(lock => {
                     const keyItem = this.items.get(lock.key);
                     if (!keyItem || keyItem.types.includes('disabled')) {
                         this.logger.warn(`Skipping lock for key ${lock.key}`)
@@ -336,10 +352,18 @@ class UpdateMapsJob extends DataJob {
                         id: this.getId(id, lock),
                         lockType: lock.lockType,
                         key: lock.key,
+                        doorKey: lock.doorKey,
+                        lock: lock.lock,
                         needsPower: lock.needsPower || false,
                         ...lock.location,
                     }
-                }).filter(Boolean) ?? [];
+                }).filter(Boolean);
+                for (const lock of mapData.locks) {
+                    // the door's own lock may have been skipped
+                    if (lock.lock && !mapData.locks.some(l => l.id === lock.lock)) {
+                        lock.lock = null;
+                    }
+                }
                 mapData.padlocks = mapDetails?.padlocks?.map(padlock => {
                     return {
                         id: this.getId(id, { location: padlock.location }),
@@ -360,7 +384,7 @@ class UpdateMapsJob extends DataJob {
                     };
                 }) ?? [];
                 mapData.lootContainers = mapDetails?.loot_containers.map(container => {
-                    if (!container.lootParameters.Enabled) {
+                    if (!container.active || !inGameMode(container)) {
                         return false;
                     }
                     if (container.template === '67614e3a6a90e4f10b0b140d') {
@@ -408,6 +432,9 @@ class UpdateMapsJob extends DataJob {
                 mapData.switches = mapDetails?.switches.map(sw => {
                     if (!sw.hasCollider) {
                         return false;
+                    }
+                    if (doorBlockers.some(blocker => blocker.id === sw.id)) {
+                        return false; // included with locks
                     }
                     const switchId = `${sw.id}_${sw.name}`.replace(/^(?:switch_)?/i, 'switch_');
                     if (switchId.startsWith('switch_custom_Light') || switchId.startsWith('switch_develop_00000')) {
@@ -476,15 +503,6 @@ class UpdateMapsJob extends DataJob {
                         position: sw.location.position,
                     }
                 }) ?? [];
-                for (const dataMode in mapDetails.modes ?? {}) {
-                    if (dataMode !== gameMode.name) {
-                        continue;
-                    }
-                    for (const fieldName in mapDetails.modes[dataMode]) {
-                        mapData[fieldName] ??= [];
-                        mapData[fieldName].push(...mapDetails.modes[dataMode][fieldName]);
-                    }
-                }
                 mapData.btrRoutes = [];
                 mapData.btrStops = [];
                 mapData.minPlayerLevel = map.RequiredPlayerLevelMin;
@@ -1665,9 +1683,45 @@ const hazardMap = {
         id: 'minefield',
         name: 'DamageType_Landmine',
     },
+    flame: {
+        id: 'flame',
+        name: 'DamageType_Flame',
+    },
+    wire_trap: {
+        id: 'wire_trap',
+        name: 'DamageType_Environment',
+    },
+    spike_pit: {
+        id: 'spike_pit',
+        name: 'DamageType_Environment',
+    },
+    shotgun: {
+        id: 'shotgun',
+        name: 'DamageType_Bullet',
+    },
+    toxic_water: {
+        id: 'toxic_water',
+        name: 'DamageType_Poison',
+    },
+    liquid: {
+        id: 'liquid',
+        name: 'DamageType_Poison',
+    },
+    steam: {
+        id: 'steam',
+        name: 'DamageType_HotGases',
+    },
+    electric_shock: {
+        id: 'electric_shock',
+        name: 'DamageType_Environment',
+    },
+    crane_fall: {
+        id: 'crane_fall',
+        name: 'DamageType_Environment',
+    },
     Hazard: {
         id: 'hazard',
-        name: ''
+        name: 'DamageType_Environment'
     },
 };
 

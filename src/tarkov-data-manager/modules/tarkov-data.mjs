@@ -192,17 +192,21 @@ const dataFunctions = {
     quests: async (options = defaultOptions) => {
         options = dataOptions.merge(options);
         const promises = [tarkovDevData.quests(options)];
-        if (options.gameMode !== 'regular') {
+        /*if (options.gameMode !== 'regular') {
             promises.push(spt.quests(options));
         } else {
             promises.push(Promise.resolve({}));
-        }
+        }*/
+        promises.push(spt.quests(options));
         const results = await Promise.all(promises);
         const [devQuests, sptQuests] = results;
         return Object.assign(devQuests, sptQuests);
     },
     questConfig: (options = defaultOptions) => {
         return spt.questConfig(options);
+    },
+    questVariables: (options = defaultOptions) => {
+        return spt.questVariables(options);
     },
     status: (options = defaultOptions) => {
         return tarkovDevData.status(options);
